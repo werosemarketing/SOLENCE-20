@@ -5,18 +5,43 @@ export class LiveAllowanceError extends Error {
     super(message);
   }
 }
-export function dailyVoiceWindow(now: Date) {
-  const start = new Date(now);
-  start.setUTCHours(0, 0, 0, 0);
-  return { start, reset: new Date(start.getTime() + 86400000) };
+type VoiceReservation = {
+  startedAt: Date;
+  endedAt: Date | null;
+  expiresAt: Date;
+  chargedSeconds: number | null;
+  maxSeconds: number;
+};
+
+// Newest first. Keep the same budget until there has been a full 24-hour
+// gap since the last use, rather than individually expiring older seconds.
+export function rollingVoiceUsage(rows: VoiceReservation[], now: Date) {
+  let used = 0;
+  let lastUsedAt: Date | null = null;
+  let newerStartedAt: Date | null = null;
+  for (const row of rows) {
+    if (row.chargedSeconds === 0) continue; // Failed connections never move the reset.
+    const endedAt = row.endedAt ?? row.expiresAt;
+    if (!lastUsedAt) {
+      lastUsedAt = endedAt;
+      if (now.getTime() >= endedAt.getTime() + 86400000) return { used: 0, lastUsedAt };
+    } else if (newerStartedAt!.getTime() >= endedAt.getTime() + 86400000) {
+      break;
+    }
+    used += row.chargedSeconds ?? row.maxSeconds;
+    newerStartedAt = row.startedAt;
+    if (used >= LIVE_VOICE_FREE_DAILY_SECONDS) break;
+  }
+  return { used, lastUsedAt };
 }
-export function voiceAccess(isPremium: boolean, used: number, now: Date): LiveVoiceAccess {
-  const { reset } = dailyVoiceWindow(now);
-  const remainingSeconds = Math.max(0, LIVE_VOICE_FREE_DAILY_SECONDS - used);
-  const maxSeconds = isPremium ? LIVE_VOICE_MAX_SECONDS :
-    Math.min(remainingSeconds, Math.floor((reset.getTime() - now.getTime()) / 1000));
+export function voiceAccess(isPremium: boolean, used: number, now: Date, lastUsedAt: Date | null = null): LiveVoiceAccess {
+  const reset = lastUsedAt ? new Date(lastUsedAt.getTime() + 86400000) : null;
+  const waitingForReset = reset !== null && now.getTime() < reset.getTime();
+  const remainingSeconds = Math.max(0, LIVE_VOICE_FREE_DAILY_SECONDS - (waitingForReset ? used : 0));
+  const maxSeconds = isPremium ? LIVE_VOICE_MAX_SECONDS : remainingSeconds;
   return { allowed: maxSeconds > 0, isPremium, remainingSeconds,
-    dailySeconds: LIVE_VOICE_FREE_DAILY_SECONDS, maxSeconds, resetsAt: reset.toISOString() };
+    dailySeconds: LIVE_VOICE_FREE_DAILY_SECONDS, maxSeconds,
+    resetsAt: waitingForReset ? reset.toISOString() : null, lastUsedAt: lastUsedAt?.toISOString() ?? null };
 }
 export function chargedVoiceSeconds(maxSeconds: number, connectedAt: Date | null, endedAt: Date) {
   return connectedAt ? Math.min(maxSeconds, Math.max(0, Math.ceil((endedAt.getTime() - connectedAt.getTime()) / 1000))) : 0;

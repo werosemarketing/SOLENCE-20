@@ -1,8 +1,8 @@
-import { and, eq, gt, gte, lte, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, lte, isNull, sql } from "drizzle-orm";
 import { db } from "./db";
 import { liveVoiceAllowances, liveVoiceSessions, referralCredits, users } from "../shared/schema";
 import type { LiveVoiceAccess } from "../shared/realtime";
-import { LiveAllowanceError, dailyVoiceWindow, voiceAccess, chargedVoiceSeconds } from "./live-allowance-policy";
+import { LiveAllowanceError, rollingVoiceUsage, voiceAccess, chargedVoiceSeconds } from "./live-allowance-policy";
 export type LiveAllowanceStore = {
   access(userId: string): Promise<LiveVoiceAccess>;
   reserve(userId: string, id: string): Promise<LiveVoiceAccess>;
@@ -18,7 +18,6 @@ type LiveEndResult = { saved: number; saveError: boolean; usageError: boolean; c
 // cannot restore spent time or let another device overspend the daily budget.
 export function createLiveAllowanceStore(database = db, clock = () => new Date()): LiveAllowanceStore {
   async function accessIn(tx: Pick<typeof db, "select">, userId: string, now: Date, premium: boolean) {
-    const { start, reset } = dailyVoiceWindow(now);
     // Referral rewards already grant temporary Unlimited access in standard
     // chat. Honor that same existing benefit in the new default voice path.
     if (!premium) {
@@ -27,14 +26,18 @@ export function createLiveAllowanceStore(database = db, clock = () => new Date()
       )).limit(1);
       premium = !!credit;
     }
-    const [usage] = await tx.select({
-      used: sql<number>`coalesce(sum(coalesce(${liveVoiceAllowances.chargedSeconds}, ${liveVoiceAllowances.maxSeconds})), 0)::int`,
+    const reservations = await tx.select({
+      startedAt: liveVoiceAllowances.startedAt, endedAt: liveVoiceAllowances.endedAt,
+      expiresAt: liveVoiceAllowances.expiresAt, chargedSeconds: liveVoiceAllowances.chargedSeconds,
+      maxSeconds: liveVoiceAllowances.maxSeconds,
     }).from(liveVoiceAllowances).where(and(
       eq(liveVoiceAllowances.userId, userId), eq(liveVoiceAllowances.isFree, true),
-      gte(liveVoiceAllowances.startedAt, start),
-      sql`${liveVoiceAllowances.startedAt} < ${reset}`,
-    ));
-    return voiceAccess(premium, usage?.used ?? 0, now);
+      sql`(${liveVoiceAllowances.chargedSeconds} is null or ${liveVoiceAllowances.chargedSeconds} > 0)`,
+    )).orderBy(desc(liveVoiceAllowances.startedAt)).limit(121);
+    // Each charged call uses at least one second. At most 120 such calls
+    // can belong to a budget; older history cannot change its remaining time.
+    const { used, lastUsedAt } = rollingVoiceUsage(reservations, now);
+    return voiceAccess(premium, used, now, lastUsedAt);
   }
   return {
     async access(userId) {
@@ -64,7 +67,7 @@ export function createLiveAllowanceStore(database = db, clock = () => new Date()
         if (active) throw new LiveAllowanceError(409, "CALL_ACTIVE", "End your current call before starting another.");
         const access = await accessIn(tx, userId, now, user.premium);
         if (!access.allowed) throw new LiveAllowanceError(429, "DAILY_VOICE_LIMIT",
-          "Your 2 free voice minutes are used for today. Come back after the daily reset or upgrade to Unlimited.", access);
+          "Your 2 free voice minutes are used. They reset 24 hours after your last voice use, or you can upgrade to Unlimited.", access);
         await tx.insert(liveVoiceAllowances).values({
           id, userId, isFree: !access.isPremium, startedAt: now, maxSeconds: access.maxSeconds,
           // Allow for the bounded provider handshake before the connected clock.

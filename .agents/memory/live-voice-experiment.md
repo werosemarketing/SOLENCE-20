@@ -9,6 +9,12 @@ Realtime should be the default and only voice experience in production, with 2 f
 
 **How to apply:** Enforce daily free usage and subscription access on the server; never trust client entitlement or usage claims. Keep provider credentials on the backend, retain Solence's identity and crisis boundaries, and preserve bounded call duration and rate limits. When free usage runs out, show the limit and upgrade option instead of switching voice models. This product decision is not permission to publish or submit builds automatically.
 
+Free time resets 24 hours after the last free voice use, not at midnight or 24 hours after the first call. Unused seconds remain available before the reset; using them moves the reset later.
+
+**Why:** The user explicitly requested storing the last-used time and confirmed "Yes, after last use" when choosing the 24-hour reset rule.
+
+**How to apply:** Use persisted server timestamps across devices. Failed connections must neither spend time nor postpone the reset. Keep Unlimited access unaffected.
+
 Successful ephemeral credential creation does not establish access to the requested realtime model.
 
 **Why:** Credential creation returned success while actual WebRTC call creation rejected the same model with an access error.

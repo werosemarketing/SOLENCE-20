@@ -5,13 +5,13 @@
     "badge": "SOLENCE UNLIMITED · LIVE VOICE",
     "checking": "Checking your voice allowance…",
     "retry": "Could not check your voice allowance. Tap to retry.",
-    "requiresUnlimited": "You've used your 2 free voice minutes for today. Come back after the daily reset or get more time with Unlimited.",
-    "remaining": "{{time}} free voice time left today",
+    "requiresUnlimited": "You've used your 2 free voice minutes. They reset 24 hours after your last voice use, or you can get more time with Unlimited.",
+    "remaining": "{{time}} free voice time remaining",
     "reset": "Daily allowance resets at {{time}}.",
     "upgrade": "Get Unlimited or restore a purchase",
     "benefitTitle": "Natural live voice",
     "benefitBody": "More realtime voice beyond the 2 free minutes per day. Calls last up to 3 minutes, with up to 10 starts per hour.",
-    "freeNotice": "You get 2 free minutes of connected voice time per day, including listening, silence, and mute. Resets at midnight UTC. Completed turns are saved to chat history. Audio is sent to OpenAI.",
+    "freeNotice": "You get 2 free minutes of connected voice time, including listening, silence, and mute. Your allowance resets 24 hours after your last voice use. Using remaining time moves the reset later. Completed turns are saved to chat history. Audio is sent to OpenAI.",
     "notice": "Completed turns are saved to your chat history. Audio is sent to OpenAI. Unlimited includes live voice: up to 3 minutes per call and 10 call starts per hour."
   },
   "common": {

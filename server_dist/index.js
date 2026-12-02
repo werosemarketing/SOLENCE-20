@@ -660,7 +660,7 @@ function warnIfReferralDomainMissing() {
 
 // server/routes.ts
 import JSZip from "jszip";
-import { eq as eq5, desc as desc3, inArray, and as and4, lt as lt2, gte as gte3, isNull as isNull3 } from "drizzle-orm";
+import { eq as eq5, desc as desc4, inArray, and as and4, lt as lt2, gte as gte3, isNull as isNull3 } from "drizzle-orm";
 
 // server/tokens.ts
 import { eq as eq3, and as and2, gte, lt, sql as sql4 } from "drizzle-orm";
@@ -1223,13 +1223,6 @@ function registerRealtimeRoutes(app2, options) {
       }
       session.record.connectedAt = /* @__PURE__ */ new Date();
       session.record.status = "active";
-      if (allowance && !allowance.isPremium) {
-        session.maxSeconds = Math.min(
-          session.maxSeconds,
-          Math.floor((new Date(allowance.resetsAt).getTime() - Date.now()) / 1e3)
-        );
-        if (session.maxSeconds <= 0) throw new Error("The daily allowance just reset. Please start a new call.");
-      }
       session.timer = setTimeout(() => {
         if (id) void end(id);
       }, session.maxSeconds * 1e3);
@@ -1310,7 +1303,7 @@ function registerRealtimeRoutes(app2, options) {
 }
 
 // server/live-allowance.ts
-import { and as and3, eq as eq4, gt as gt2, gte as gte2, lte, isNull as isNull2, sql as sql5 } from "drizzle-orm";
+import { and as and3, desc as desc3, eq as eq4, gt as gt2, gte as gte2, lte, isNull as isNull2, sql as sql5 } from "drizzle-orm";
 
 // server/live-allowance-policy.ts
 var LiveAllowanceError = class extends Error {
@@ -1321,22 +1314,38 @@ var LiveAllowanceError = class extends Error {
     this.access = access;
   }
 };
-function dailyVoiceWindow(now) {
-  const start = new Date(now);
-  start.setUTCHours(0, 0, 0, 0);
-  return { start, reset: new Date(start.getTime() + 864e5) };
+function rollingVoiceUsage(rows, now) {
+  let used = 0;
+  let lastUsedAt = null;
+  let newerStartedAt = null;
+  for (const row of rows) {
+    if (row.chargedSeconds === 0) continue;
+    const endedAt = row.endedAt ?? row.expiresAt;
+    if (!lastUsedAt) {
+      lastUsedAt = endedAt;
+      if (now.getTime() >= endedAt.getTime() + 864e5) return { used: 0, lastUsedAt };
+    } else if (newerStartedAt.getTime() >= endedAt.getTime() + 864e5) {
+      break;
+    }
+    used += row.chargedSeconds ?? row.maxSeconds;
+    newerStartedAt = row.startedAt;
+    if (used >= LIVE_VOICE_FREE_DAILY_SECONDS) break;
+  }
+  return { used, lastUsedAt };
 }
-function voiceAccess(isPremium, used, now) {
-  const { reset } = dailyVoiceWindow(now);
-  const remainingSeconds = Math.max(0, LIVE_VOICE_FREE_DAILY_SECONDS - used);
-  const maxSeconds = isPremium ? LIVE_VOICE_MAX_SECONDS : Math.min(remainingSeconds, Math.floor((reset.getTime() - now.getTime()) / 1e3));
+function voiceAccess(isPremium, used, now, lastUsedAt = null) {
+  const reset = lastUsedAt ? new Date(lastUsedAt.getTime() + 864e5) : null;
+  const waitingForReset = reset !== null && now.getTime() < reset.getTime();
+  const remainingSeconds = Math.max(0, LIVE_VOICE_FREE_DAILY_SECONDS - (waitingForReset ? used : 0));
+  const maxSeconds = isPremium ? LIVE_VOICE_MAX_SECONDS : remainingSeconds;
   return {
     allowed: maxSeconds > 0,
     isPremium,
     remainingSeconds,
     dailySeconds: LIVE_VOICE_FREE_DAILY_SECONDS,
     maxSeconds,
-    resetsAt: reset.toISOString()
+    resetsAt: waitingForReset ? reset.toISOString() : null,
+    lastUsedAt: lastUsedAt?.toISOString() ?? null
   };
 }
 function chargedVoiceSeconds(maxSeconds, connectedAt, endedAt) {
@@ -1346,7 +1355,6 @@ function chargedVoiceSeconds(maxSeconds, connectedAt, endedAt) {
 // server/live-allowance.ts
 function createLiveAllowanceStore(database = db, clock = () => /* @__PURE__ */ new Date()) {
   async function accessIn(tx, userId, now, premium) {
-    const { start, reset } = dailyVoiceWindow(now);
     if (!premium) {
       const [credit] = await tx.select({ id: referralCredits.id }).from(referralCredits).where(and3(
         eq4(referralCredits.userId, userId),
@@ -1355,15 +1363,19 @@ function createLiveAllowanceStore(database = db, clock = () => /* @__PURE__ */ n
       )).limit(1);
       premium = !!credit;
     }
-    const [usage] = await tx.select({
-      used: sql5`coalesce(sum(coalesce(${liveVoiceAllowances.chargedSeconds}, ${liveVoiceAllowances.maxSeconds})), 0)::int`
+    const reservations = await tx.select({
+      startedAt: liveVoiceAllowances.startedAt,
+      endedAt: liveVoiceAllowances.endedAt,
+      expiresAt: liveVoiceAllowances.expiresAt,
+      chargedSeconds: liveVoiceAllowances.chargedSeconds,
+      maxSeconds: liveVoiceAllowances.maxSeconds
     }).from(liveVoiceAllowances).where(and3(
       eq4(liveVoiceAllowances.userId, userId),
       eq4(liveVoiceAllowances.isFree, true),
-      gte2(liveVoiceAllowances.startedAt, start),
-      sql5`${liveVoiceAllowances.startedAt} < ${reset}`
-    ));
-    return voiceAccess(premium, usage?.used ?? 0, now);
+      sql5`(${liveVoiceAllowances.chargedSeconds} is null or ${liveVoiceAllowances.chargedSeconds} > 0)`
+    )).orderBy(desc3(liveVoiceAllowances.startedAt)).limit(121);
+    const { used, lastUsedAt } = rollingVoiceUsage(reservations, now);
+    return voiceAccess(premium, used, now, lastUsedAt);
   }
   return {
     async access(userId) {
@@ -1395,7 +1407,7 @@ function createLiveAllowanceStore(database = db, clock = () => /* @__PURE__ */ n
         if (!access.allowed) throw new LiveAllowanceError(
           429,
           "DAILY_VOICE_LIMIT",
-          "Your 2 free voice minutes are used for today. Come back after the daily reset or upgrade to Unlimited.",
+          "Your 2 free voice minutes are used. They reset 24 hours after your last voice use, or you can upgrade to Unlimited.",
           access
         );
         await tx.insert(liveVoiceAllowances).values({
@@ -1575,10 +1587,10 @@ async function runSmartTitleBackfillScan(userId) {
         eq5(conversations.userId, userId),
         lt2(conversations.id, cursor)
       ) : eq5(conversations.userId, userId)
-    ).orderBy(desc3(conversations.id)).limit(SMART_TITLE_BACKFILL_SCAN_BATCH_SIZE);
+    ).orderBy(desc4(conversations.id)).limit(SMART_TITLE_BACKFILL_SCAN_BATCH_SIZE);
     if (scanRows.length === 0 && cursor !== void 0) {
       smartTitleBackfillCursor.delete(userId);
-      scanRows = await db.select({ id: conversations.id, title: conversations.title }).from(conversations).where(eq5(conversations.userId, userId)).orderBy(desc3(conversations.id)).limit(SMART_TITLE_BACKFILL_SCAN_BATCH_SIZE);
+      scanRows = await db.select({ id: conversations.id, title: conversations.title }).from(conversations).where(eq5(conversations.userId, userId)).orderBy(desc4(conversations.id)).limit(SMART_TITLE_BACKFILL_SCAN_BATCH_SIZE);
     }
     if (scanRows.length === 0) return;
     smartTitleBackfillCursor.set(
@@ -1590,7 +1602,7 @@ async function runSmartTitleBackfillScan(userId) {
       conversationId: messages.conversationId,
       role: messages.role,
       content: messages.content
-    }).from(messages).where(inArray(messages.conversationId, scanIds)).orderBy(desc3(messages.createdAt));
+    }).from(messages).where(inArray(messages.conversationId, scanIds)).orderBy(desc4(messages.createdAt));
     const firstUserByConv = /* @__PURE__ */ new Map();
     const firstAssistantByConv = /* @__PURE__ */ new Map();
     for (const m of scanMessages) {
@@ -1735,7 +1747,7 @@ async function persistUserMemories(userId, conversationId, texts) {
     const embeddings = await embedTexts(fresh.map((f) => f.text));
     const rows = fresh.map((f, i) => ({ ...f, embedding: embeddings[i] }));
     await db.insert(userMemories).values(rows);
-    const allIds = await db.select({ id: userMemories.id }).from(userMemories).where(eq5(userMemories.userId, userId)).orderBy(desc3(userMemories.createdAt), desc3(userMemories.id));
+    const allIds = await db.select({ id: userMemories.id }).from(userMemories).where(eq5(userMemories.userId, userId)).orderBy(desc4(userMemories.createdAt), desc4(userMemories.id));
     if (allIds.length > USER_MEMORY_MAX_PER_USER) {
       const toRemove = allIds.slice(USER_MEMORY_MAX_PER_USER).map((r) => r.id);
       if (toRemove.length > 0) {
@@ -1843,14 +1855,14 @@ async function runReflectionBackfillScan(userId) {
         eq5(conversations.userId, userId),
         isNull3(conversations.reflectionSummary)
       )
-    ).orderBy(desc3(conversations.id)).limit(REFLECTION_BACKFILL_SCAN_BATCH_SIZE);
+    ).orderBy(desc4(conversations.id)).limit(REFLECTION_BACKFILL_SCAN_BATCH_SIZE);
     if (candidates.length === 0) return;
     const ids = candidates.map((c) => c.id);
     const recent = await db.select({
       conversationId: messages.conversationId,
       role: messages.role,
       createdAt: messages.createdAt
-    }).from(messages).where(inArray(messages.conversationId, ids)).orderBy(desc3(messages.createdAt));
+    }).from(messages).where(inArray(messages.conversationId, ids)).orderBy(desc4(messages.createdAt));
     const lastAtByConv = /* @__PURE__ */ new Map();
     const hasUserByConv = /* @__PURE__ */ new Map();
     const hasAssistantByConv = /* @__PURE__ */ new Map();
@@ -2229,8 +2241,8 @@ async function registerRoutes(app2) {
         conversationId = created.id;
       }
       const [memories, history] = await Promise.all([
-        db.select({ text: userMemories.text }).from(userMemories).where(eq5(userMemories.userId, userId)).orderBy(desc3(userMemories.createdAt)).limit(USER_MEMORY_PROMPT_MAX_ITEMS),
-        db.select({ role: messages.role, content: messages.content }).from(messages).innerJoin(conversations, eq5(conversations.id, messages.conversationId)).where(eq5(conversations.userId, userId)).orderBy(desc3(messages.createdAt)).limit(12)
+        db.select({ text: userMemories.text }).from(userMemories).where(eq5(userMemories.userId, userId)).orderBy(desc4(userMemories.createdAt)).limit(USER_MEMORY_PROMPT_MAX_ITEMS),
+        db.select({ role: messages.role, content: messages.content }).from(messages).innerJoin(conversations, eq5(conversations.id, messages.conversationId)).where(eq5(conversations.userId, userId)).orderBy(desc4(messages.createdAt)).limit(12)
       ]);
       const reference = JSON.stringify({
         memories: memories.map((m) => m.text).join("\n").slice(0, USER_MEMORY_PROMPT_CHAR_BUDGET),
@@ -2728,12 +2740,12 @@ async function registerRoutes(app2) {
       const rawLimit = Number(req.query.limit ?? 10);
       const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(50, Math.floor(rawLimit)) : 10;
       const fetchLimit = Math.max(limit * 5, 50);
-      const candidates = await db.select().from(conversations).where(eq5(conversations.userId, userId)).orderBy(desc3(conversations.createdAt)).limit(fetchLimit);
+      const candidates = await db.select().from(conversations).where(eq5(conversations.userId, userId)).orderBy(desc4(conversations.createdAt)).limit(fetchLimit);
       if (candidates.length === 0) {
         return res.json({ conversations: [] });
       }
       const convIds = candidates.map((c) => c.id);
-      const allMessages = await db.select().from(messages).where(inArray(messages.conversationId, convIds)).orderBy(desc3(messages.createdAt));
+      const allMessages = await db.select().from(messages).where(inArray(messages.conversationId, convIds)).orderBy(desc4(messages.createdAt));
       const lastByConv = /* @__PURE__ */ new Map();
       const countByConv = /* @__PURE__ */ new Map();
       for (const m of allMessages) {
@@ -3035,7 +3047,7 @@ async function registerRoutes(app2) {
         }).from(favorites).innerJoin(messages, eq5(messages.id, favorites.messageId)).innerJoin(
           conversations,
           eq5(conversations.id, messages.conversationId)
-        ).where(eq5(favorites.userId, userId)).orderBy(desc3(favorites.createdAt)).limit(limit);
+        ).where(eq5(favorites.userId, userId)).orderBy(desc4(favorites.createdAt)).limit(limit);
         res.json({
           favorites: rows.map((r) => ({
             id: r.favoriteId,
@@ -3082,7 +3094,7 @@ async function registerRoutes(app2) {
             // createdAt if that invariant ever slipped.
             eq5(conversations.userId, userId)
           )
-        ).where(eq5(userMemories.userId, userId)).orderBy(desc3(userMemories.createdAt), desc3(userMemories.id)).limit(USER_MEMORY_MAX_PER_USER);
+        ).where(eq5(userMemories.userId, userId)).orderBy(desc4(userMemories.createdAt), desc4(userMemories.id)).limit(USER_MEMORY_MAX_PER_USER);
         res.json({
           memories: rows.map((r) => ({
             id: r.id,
@@ -3260,7 +3272,7 @@ async function registerRoutes(app2) {
             eq5(moodEntries.userId, userId),
             gte3(moodEntries.createdAt, cutoff)
           )
-        ).orderBy(desc3(moodEntries.createdAt));
+        ).orderBy(desc4(moodEntries.createdAt));
         res.json({ days, entries: rows });
       } catch (error) {
         console.error("List mood entries error:", error);
@@ -3302,7 +3314,7 @@ async function registerRoutes(app2) {
             gte3(conversations.createdAt, weekStart),
             lt2(conversations.createdAt, weekEnd)
           )
-        ).orderBy(desc3(conversations.createdAt));
+        ).orderBy(desc4(conversations.createdAt));
         const weekMoods = await db.select({
           score: moodEntries.score
         }).from(moodEntries).where(
@@ -3508,7 +3520,7 @@ async function registerRoutes(app2) {
               eq5(messages.role, "assistant"),
               inArray(messages.conversationId, weekConvIds)
             )
-          ).orderBy(desc3(favorites.createdAt)).limit(1);
+          ).orderBy(desc4(favorites.createdAt)).limit(1);
           if (favRows.length > 0) {
             highlight = favRows[0];
           } else {
@@ -3522,7 +3534,7 @@ async function registerRoutes(app2) {
                 eq5(messages.role, "assistant"),
                 inArray(messages.conversationId, weekConvIds)
               )
-            ).orderBy(desc3(messages.createdAt)).limit(1);
+            ).orderBy(desc4(messages.createdAt)).limit(1);
             if (recent.length > 0) {
               highlight = recent[0];
             }
@@ -3584,7 +3596,7 @@ async function registerRoutes(app2) {
           tokenUsageRows,
           memoryRows
         ] = await Promise.all([
-          db.select().from(conversations).where(eq5(conversations.userId, userId)).orderBy(desc3(conversations.createdAt)),
+          db.select().from(conversations).where(eq5(conversations.userId, userId)).orderBy(desc4(conversations.createdAt)),
           db.select({
             id: messages.id,
             conversationId: messages.conversationId,
@@ -3594,15 +3606,15 @@ async function registerRoutes(app2) {
           }).from(messages).innerJoin(
             conversations,
             eq5(conversations.id, messages.conversationId)
-          ).where(eq5(conversations.userId, userId)).orderBy(desc3(messages.createdAt)),
+          ).where(eq5(conversations.userId, userId)).orderBy(desc4(messages.createdAt)),
           db.select({
             id: favorites.id,
             messageId: favorites.messageId,
             createdAt: favorites.createdAt
-          }).from(favorites).where(eq5(favorites.userId, userId)).orderBy(desc3(favorites.createdAt)),
-          db.select().from(moodEntries).where(eq5(moodEntries.userId, userId)).orderBy(desc3(moodEntries.createdAt)),
-          db.select().from(tokenUsage).where(eq5(tokenUsage.userId, userId)).orderBy(desc3(tokenUsage.periodStart)),
-          db.select().from(userMemories).where(eq5(userMemories.userId, userId)).orderBy(desc3(userMemories.createdAt), desc3(userMemories.id))
+          }).from(favorites).where(eq5(favorites.userId, userId)).orderBy(desc4(favorites.createdAt)),
+          db.select().from(moodEntries).where(eq5(moodEntries.userId, userId)).orderBy(desc4(moodEntries.createdAt)),
+          db.select().from(tokenUsage).where(eq5(tokenUsage.userId, userId)).orderBy(desc4(tokenUsage.periodStart)),
+          db.select().from(userMemories).where(eq5(userMemories.userId, userId)).orderBy(desc4(userMemories.createdAt), desc4(userMemories.id))
         ]);
         const generatedAt = (/* @__PURE__ */ new Date()).toISOString();
         const account = {
@@ -3844,7 +3856,7 @@ async function registerRoutes(app2) {
         }
       }
       let conversationId;
-      const recentConversations = await db.select().from(conversations).where(eq5(conversations.userId, userId)).orderBy(desc3(conversations.createdAt)).limit(6);
+      const recentConversations = await db.select().from(conversations).where(eq5(conversations.userId, userId)).orderBy(desc4(conversations.createdAt)).limit(6);
       if (targetConversationId !== null) {
         conversationId = targetConversationId;
       } else if (recentConversations.length > 0) {
@@ -3924,7 +3936,7 @@ ${pastMessages.join("\n---\n")}`;
           id: userMemories.id,
           text: userMemories.text,
           embedding: userMemories.embedding
-        }).from(userMemories).where(eq5(userMemories.userId, userId)).orderBy(desc3(userMemories.createdAt), desc3(userMemories.id));
+        }).from(userMemories).where(eq5(userMemories.userId, userId)).orderBy(desc4(userMemories.createdAt), desc4(userMemories.id));
         let memoryRows = allMemoryRows;
         const queryEmbedding = allMemoryRows.some((r) => Array.isArray(r.embedding)) && userTranscript ? await embedTextWithTimeout(userTranscript) : null;
         if (queryEmbedding) {

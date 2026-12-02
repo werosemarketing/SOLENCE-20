@@ -43,9 +43,9 @@ export default function LiveVoiceScreen() {
       </Text>
       {access.data && !access.data.isPremium ? <View testID="daily-voice-allowance">
         <Text style={[styles.status, { color: theme.text }]}>{t("liveVoice.remaining", { time: freeTime })}</Text>
-        <Text style={[styles.notice, { color: theme.textMuted }]}>
+        {access.data.resetsAt ? <Text style={[styles.notice, { color: theme.textMuted }]}>
           {t("liveVoice.reset", { time: new Date(access.data.resetsAt).toLocaleString() })}
-        </Text>
+        </Text> : null}
       </View> : null}
       <View style={[styles.orb, { backgroundColor: theme.orbPrimary }]}>
         <Feather name={voice.muted ? "mic-off" : voice.state === "speaking" ? "volume-2" : "mic"} size={42} color="#FFFFFF" />

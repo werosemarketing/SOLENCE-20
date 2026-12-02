@@ -2,5 +2,5 @@
 - [Expo preview testing](expo-preview-testing.md) — use the actual app-preview URL for browser tests; the bare development host can load Metro instead of the app.
 - [Publishing runtime outputs](publishing-runtime-outputs.md) — runtime build folders must remain publishable; verify the production command on the public port, not just dev workflows.
 - [Native build portability](native-build-portability.md) — approved installs can leave internal tarball URLs unreachable by Expo builders; preserve integrity when making lockfiles portable.
-- [Live voice access](live-voice-experiment.md) — realtime is the default and only voice, with 2 free minutes daily and more in existing Unlimited.
+- [Live voice access](live-voice-experiment.md) — realtime only; 2 free minutes reset 24 hours after last use, not midnight; more access in existing Unlimited.
 - [Auxiliary AI model access](auxiliary-ai-model-access.md) — background notes need a permitted text model; HTTP 200 with a null reflection is not successful generation.

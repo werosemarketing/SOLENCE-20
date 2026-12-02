@@ -5,13 +5,13 @@
     "badge": "SOLENCE UNLIMITED · VOZ EN VIVO",
     "checking": "Comprobando tu tiempo de voz…",
     "retry": "No pudimos comprobar tu tiempo de voz. Toca para reintentar.",
-    "requiresUnlimited": "Ya usaste tus 2 minutos de voz gratis de hoy. Vuelve después del reinicio diario u obtén más tiempo con Unlimited.",
-    "remaining": "Te quedan {{time}} de voz gratis hoy",
+    "requiresUnlimited": "Ya usaste tus 2 minutos de voz gratis. Se renuevan 24 horas después de tu último uso de voz, o puedes obtener más tiempo con Unlimited.",
+    "remaining": "Te quedan {{time}} de voz gratis",
     "reset": "Tu tiempo diario se renueva el {{time}}.",
     "upgrade": "Obtener Unlimited o restaurar una compra",
     "benefitTitle": "Voz natural en vivo",
     "benefitBody": "Más voz en tiempo real además de los 2 minutos gratis al día. Las llamadas duran hasta 3 minutos, con hasta 10 inicios por hora.",
-    "freeNotice": "Tienes 2 minutos de conexión de voz gratis al día, incluyendo escucha, silencio y micrófono silenciado. Se renueva a medianoche UTC. Los turnos completos se guardan en tu historial. El audio se envía a OpenAI.",
+    "freeNotice": "Tienes 2 minutos de conexión de voz gratis, incluyendo escucha, silencio y micrófono silenciado. Se renuevan 24 horas después de tu último uso de voz. Usar el tiempo restante retrasa la renovación. Los turnos completos se guardan en tu historial. El audio se envía a OpenAI.",
     "notice": "Los turnos completos se guardan en tu historial. El audio se envía a OpenAI. Unlimited incluye voz en vivo: hasta 3 minutos por llamada y 10 inicios por hora."
   },
   "common": {

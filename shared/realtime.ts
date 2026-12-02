@@ -6,7 +6,8 @@ export type LiveVoiceAccess = {
   remainingSeconds: number;
   dailySeconds: number;
   maxSeconds: number;
-  resetsAt: string;
+  resetsAt: string | null;
+  lastUsedAt?: string | null;
 };
 export type LiveVoiceTurn = {
   id: string;

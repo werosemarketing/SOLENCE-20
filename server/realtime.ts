@@ -185,11 +185,6 @@ export function registerRealtimeRoutes(app: Express, options: Options) {
       if (session.ended || disconnected) { await end(id); return; }
       session.record.connectedAt = new Date();
       session.record.status = "active";
-      if (allowance && !allowance.isPremium) {
-        session.maxSeconds = Math.min(session.maxSeconds,
-          Math.floor((new Date(allowance.resetsAt).getTime() - Date.now()) / 1000));
-        if (session.maxSeconds <= 0) throw new Error("The daily allowance just reset. Please start a new call.");
-      }
       session.timer = setTimeout(() => { if (id) void end(id); }, session.maxSeconds * 1000);
       session.timer.unref();
       if (options.allowanceStore) await options.allowanceStore.connect(id, session.record.connectedAt, session.call.providerCallId);
