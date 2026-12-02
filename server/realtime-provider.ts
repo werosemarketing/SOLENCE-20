@@ -1,12 +1,24 @@
 import WebSocket from "ws";
 import { createHash } from "node:crypto";
 
-export type LiveProviderCall = { sdp: string; close: () => Promise<void> };
+export type LiveProviderCall = { sdp: string; providerCallId?: string; close: () => Promise<void> };
 export type LiveProviderStart = (
   sdp: string, config: object, userId: string,
   onEvent: (event: Record<string, any>) => void,
   onDisconnect: () => void,
 ) => Promise<LiveProviderCall>;
+
+// A stop request can reach a different production instance. Only a verified,
+// server-stored call ID is passed here, never an arbitrary client provider ID.
+export async function hangupLiveProviderCall(callId: string) {
+  if (!/^rtc_[\w-]+$/.test(callId)) throw new Error("Invalid live call reference.");
+  const apiKey = process.env.OPENAI_REALTIME_API_KEY || process.env.OPENAI_API_KEY;
+  if (!apiKey) throw new Error("Live voice is not configured on this server.");
+  const result = await fetch(`https://api.openai.com/v1/realtime/calls/${callId}/hangup`, {
+    method: "POST", headers: { Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(5000),
+  });
+  if (!result.ok && result.status !== 404) throw new Error("Could not confirm live call ended.");
+}
 
 async function providerError(response: globalThis.Response, stage: string): Promise<Error> {
   const body = await response.json().catch(() => ({})) as { error?: { code?: string } };
@@ -94,7 +106,7 @@ export const startLiveProviderCall: LiveProviderStart = async (
         if (!closed) onDisconnect();
       });
     });
-    return { sdp: answer, close };
+    return { sdp: answer, providerCallId: callId, close };
   } catch (error) {
     await close().catch(() => {});
     throw error;

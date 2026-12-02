@@ -1,4 +1,13 @@
 export const LIVE_VOICE_MAX_SECONDS = 180;
+export const LIVE_VOICE_FREE_DAILY_SECONDS = 120;
+export type LiveVoiceAccess = {
+  allowed: boolean;
+  isPremium: boolean;
+  remainingSeconds: number;
+  dailySeconds: number;
+  maxSeconds: number;
+  resetsAt: string;
+};
 export type LiveVoiceTurn = {
   id: string;
   role: "user" | "assistant";

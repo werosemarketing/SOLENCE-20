@@ -2,16 +2,19 @@ import express, { type Express, type RequestHandler } from "express";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { LIVE_VOICE_MAX_SECONDS, liveVoiceConfig, realtimeTranscript, type LiveVoiceTurn } from "../shared/realtime";
-import { startLiveProviderCall, type LiveProviderStart, type LiveProviderCall } from "./realtime-provider";
+import { startLiveProviderCall, hangupLiveProviderCall, type LiveProviderStart, type LiveProviderCall } from "./realtime-provider";
 import { createLiveUsageTracker, type LiveUsageStore, type LiveUsageRecord } from "./realtime-usage";
+import type { LiveAllowanceStore } from "./live-allowance";
 
 type Context = { conversationId: number; instructions: string; language: string; voice: string };
 type Options = {
   requireAuth: RequestHandler;
   hasUnlimited: (userId: string) => Promise<boolean>;
+  allowanceStore?: LiveAllowanceStore;
   loadContext: (userId: string, conversationId?: number) => Promise<Context>;
   persistTurn: (conversationId: number, turn: LiveVoiceTurn, createdAt: Date, messageId?: number) => Promise<number>;
   startCall?: LiveProviderStart;
+  hangupCall?: (providerCallId: string) => Promise<void>;
   enabled?: boolean;
   usageStore?: LiveUsageStore;
   finalizeConversation?: (conversationId: number, language: string) => Promise<void>;
@@ -29,6 +32,7 @@ export function registerRealtimeRoutes(app: Express, options: Options) {
     ended: boolean; timer?: ReturnType<typeof setTimeout>;
     record: LiveUsageRecord; usageTracker: ReturnType<typeof createLiveUsageTracker>; usageError: boolean;
     language: string;
+    maxSeconds: number;
   }>();
   const pending = new Set<string>();
   const starts = new Map<string, number[]>();
@@ -42,9 +46,11 @@ export function registerRealtimeRoutes(app: Express, options: Options) {
   };
   app.get("/api/chat/realtime/access", gate, options.requireAuth, async (req, res) => {
     try {
-      res.json({ allowed: await options.hasUnlimited(req.user!.userId), maxSeconds: LIVE_VOICE_MAX_SECONDS });
+      res.json(options.allowanceStore
+        ? await options.allowanceStore.access(req.user!.userId)
+        : { allowed: await options.hasUnlimited(req.user!.userId), maxSeconds: LIVE_VOICE_MAX_SECONDS });
     } catch {
-      res.status(503).json({ error: "Could not verify your Unlimited subscription. Please retry." });
+      res.status(503).json({ error: "Could not check your voice allowance. Please retry." });
     }
   });
   async function saveUsage(session: NonNullable<ReturnType<typeof active.get>>) {
@@ -69,6 +75,9 @@ export function registerRealtimeRoutes(app: Express, options: Options) {
       await session.queue;
       if (session.usageError) session.record.status = "tracking_error";
       await saveUsage(session).catch(() => { session.usageError = true; });
+      await options.allowanceStore?.finish(id, session.record.endedAt!, {
+        saved: session.saved, saveError: session.saveError, usageError: session.usageError, conversationId: session.conversationId,
+      }).catch(() => { session.usageError = true; });
       if (session.saved >= 2 && !session.saveError && options.finalizeConversation) {
         void options.finalizeConversation(session.conversationId, session.language).catch(() => {
           console.error("Live voice reflection generation failed; history backfill can retry.");
@@ -85,9 +94,13 @@ export function registerRealtimeRoutes(app: Express, options: Options) {
     const parsed = input.safeParse(req.body);
     if (!parsed.success) { res.status(400).json({ error: "A valid audio connection offer is required." }); return; }
     try {
+      // Production uses the transactional allowance ledger below. This legacy
+      // subscription-only branch is retained for isolated route test fixtures.
+      if (!options.allowanceStore) {
       if (!await options.hasUnlimited(userId)) {
         res.status(403).json({ code: "UNLIMITED_REQUIRED", error: "Live voice is included with Solence Unlimited. Upgrade or restore your purchase to continue." });
         return;
+      }
       }
     } catch {
       res.status(503).json({ error: "Could not verify your Unlimited subscription. Please retry." }); return;
@@ -107,19 +120,26 @@ export function registerRealtimeRoutes(app: Express, options: Options) {
     for (const key of keys) starts.set(key, [...(starts.get(key) ?? []), now]);
     pending.add(userId);
     let id: string | undefined;
+    let reserved = false;
     let disconnected = false;
     res.on("close", () => {
       if (!res.writableEnded) { disconnected = true; if (id) void end(id); }
     });
     try {
-      const ctx = await options.loadContext(userId, parsed.data.conversationId);
-      if (disconnected) return;
       id = randomUUID();
+      const allowance = options.allowanceStore ? await options.allowanceStore.reserve(userId, id) : undefined;
+      reserved = !!allowance;
+      const ctx = await options.loadContext(userId, parsed.data.conversationId);
+      if (disconnected) {
+        if (reserved) await options.allowanceStore!.finish(id, new Date());
+        return;
+      }
       const session = {
         userId, conversationId: ctx.conversationId,
         queue: Promise.resolve(), seen: new Set<string>(), saved: 0,
         saveError: false, ended: false,
         usageTracker: createLiveUsageTracker(), usageError: false, language: ctx.language,
+        maxSeconds: allowance?.maxSeconds ?? LIVE_VOICE_MAX_SECONDS,
         record: {
           id, userId, conversationId: ctx.conversationId, startedAt: new Date(),
           connectedAt: null, endedAt: null, status: "starting", usage: createLiveUsageTracker().snapshot(),
@@ -165,19 +185,30 @@ export function registerRealtimeRoutes(app: Express, options: Options) {
       if (session.ended || disconnected) { await end(id); return; }
       session.record.connectedAt = new Date();
       session.record.status = "active";
+      if (allowance && !allowance.isPremium) {
+        session.maxSeconds = Math.min(session.maxSeconds,
+          Math.floor((new Date(allowance.resetsAt).getTime() - Date.now()) / 1000));
+        if (session.maxSeconds <= 0) throw new Error("The daily allowance just reset. Please start a new call.");
+      }
+      session.timer = setTimeout(() => { if (id) void end(id); }, session.maxSeconds * 1000);
+      session.timer.unref();
+      if (options.allowanceStore) await options.allowanceStore.connect(id, session.record.connectedAt, session.call.providerCallId);
       try { await saveUsage(session); }
       catch { throw new Error("Could not save live voice usage tracking. Please retry."); }
       if (session.ended || disconnected) { await end(id); return; }
-      session.timer = setTimeout(() => { if (id) void end(id); }, LIVE_VOICE_MAX_SECONDS * 1000);
-      session.timer.unref();
       res.json({
         sessionId: id, sdp: session.call.sdp, conversationId: ctx.conversationId,
-        maxSeconds: LIVE_VOICE_MAX_SECONDS,
+        maxSeconds: session.maxSeconds,
+        ...(allowance ? { expiresAt: new Date(session.record.connectedAt.getTime() + session.maxSeconds * 1000).toISOString() } : {}),
       });
     } catch (error) {
-      if (id) await end(id);
-      if (!disconnected) res.status(502).json({
+      if (id && active.has(id)) await end(id);
+      else if (id && reserved) await options.allowanceStore!.finish(id, new Date()).catch(() => {});
+      const denied = error as { status?: number; code?: string; access?: unknown };
+      const status = [401, 409, 429].includes(denied?.status ?? 0) ? denied.status! : 502;
+      if (!disconnected) res.status(status).json({
         error: error instanceof Error ? error.message : "Could not start live voice.",
+        ...(denied?.code ? { code: denied.code, access: denied.access } : {}),
       });
     } finally { pending.delete(userId); }
   });
@@ -185,6 +216,29 @@ export function registerRealtimeRoutes(app: Express, options: Options) {
     const id = String(req.params.id);
     const session = active.get(id);
     if (!session || session.userId !== req.user!.userId) {
+      // Production autoscaling does not guarantee the stop request returns to
+      // the process that created the call. Authorize via the durable ledger.
+      if (options.allowanceStore?.lookup) {
+        try {
+          const record = await options.allowanceStore.lookup(id, req.user!.userId);
+          if (record?.endResult) { res.json(record.endResult); return; }
+          if (record?.providerCallId) {
+            await (options.hangupCall ?? hangupLiveProviderCall)(record.providerCallId);
+            for (let attempt = 0; attempt < 8; attempt++) {
+              const finished = await options.allowanceStore.lookup(id, req.user!.userId);
+              if (finished?.endResult) { res.json(finished.endResult); return; }
+              await new Promise(resolve => setTimeout(resolve, 250));
+            }
+            // The owner may have restarted. The provider has confirmed hangup,
+            // so settle the budget, but do not pretend all transcripts saved.
+            const result = { saved: 0, saveError: true, usageError: true, conversationId: record.conversationId ?? 0 };
+            await options.allowanceStore.finish(id, new Date(), result);
+            res.json(result); return;
+          }
+        } catch {
+          res.status(503).json({ error: "Could not confirm the call ended. Please retry." }); return;
+        }
+      }
       res.status(404).json({ error: "Live call not found." }); return;
     }
     await end(id);

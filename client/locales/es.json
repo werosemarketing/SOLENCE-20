@@ -1,14 +1,18 @@
 {
   "liveVoice": {
-    "entry": "Voz en vivo · Unlimited",
+    "entry": "Habla con Solence",
+    "freeBadge": "SOLENCE · VOZ EN VIVO",
     "badge": "SOLENCE UNLIMITED · VOZ EN VIVO",
-    "checking": "Comprobando tu suscripción Unlimited…",
-    "retry": "No pudimos verificar tu suscripción. Toca para reintentar.",
-    "requiresUnlimited": "La voz en vivo está incluida con una suscripción activa a Solence Unlimited. La voz estándar sigue disponible en tu plan actual.",
+    "checking": "Comprobando tu tiempo de voz…",
+    "retry": "No pudimos comprobar tu tiempo de voz. Toca para reintentar.",
+    "requiresUnlimited": "Ya usaste tus 2 minutos de voz gratis de hoy. Vuelve después del reinicio diario u obtén más tiempo con Unlimited.",
+    "remaining": "Te quedan {{time}} de voz gratis hoy",
+    "reset": "Tu tiempo diario se renueva el {{time}}.",
     "upgrade": "Obtener Unlimited o restaurar una compra",
     "benefitTitle": "Voz natural en vivo",
-    "benefitBody": "Habla libremente e interrumpe con naturalidad en las apps de iOS y Android. Las llamadas duran hasta 3 minutos, con hasta 10 inicios por hora.",
-    "notice": "Los turnos completos se guardan en tu historial. El audio se envía a OpenAI. Unlimited incluye voz en vivo: hasta 3 minutos por llamada y 10 inicios por hora. La voz estándar sigue disponible."
+    "benefitBody": "Más voz en tiempo real además de los 2 minutos gratis al día. Las llamadas duran hasta 3 minutos, con hasta 10 inicios por hora.",
+    "freeNotice": "Tienes 2 minutos de conexión de voz gratis al día, incluyendo escucha, silencio y micrófono silenciado. Se renueva a medianoche UTC. Los turnos completos se guardan en tu historial. El audio se envía a OpenAI.",
+    "notice": "Los turnos completos se guardan en tu historial. El audio se envía a OpenAI. Unlimited incluye voz en vivo: hasta 3 minutos por llamada y 10 inicios por hora."
   },
   "common": {
     "cancel": "Cancelar",
@@ -581,7 +585,7 @@
     "header": "Solence Premium",
     "eyebrow": "Solence Premium",
     "headline": "Sigue en conversación,\ntodo el tiempo que necesites.",
-    "subhead": "En el plan gratuito, Solence descansa al alcanzar el límite diario. Mejora tu plan y la conversación no tiene que pausarse.",
+    "subhead": "Todos tienen 2 minutos de voz en tiempo real gratis al día. Premium te da más tiempo de voz y hasta 250 mensajes de texto al día.",
     "price": "$9,99/mes",
     "priceAmount": "$9,99",
     "pricePer": "por mes",
@@ -590,7 +594,7 @@
       "name": "Donde estás ahora",
       "free": "$0",
       "tokensTitle": "{{tokens}} tokens por día",
-      "tokensBody": "Suficiente para una conversación enfocada cada día.",
+      "tokensBody": "Para chat escrito, más 2 minutos de voz en tiempo real gratis al día.",
       "restTitle": "Solence descansa al alcanzar el límite",
       "restBody": "Vuelve {{when}}.",
       "tomorrow": "mañana"
@@ -602,12 +606,12 @@
     "recommended": "Recomendado",
     "benefits": {
       "convos": {
-        "title": "Conversaciones ilimitadas",
-        "body": "Habla con Solence cuando lo necesites — sin tope diario, sin esperar a que se reinicie."
+        "title": "250 mensajes de texto al día",
+        "body": "Espacio para escribir y reflexionar, aparte de tus llamadas de voz en tiempo real."
       },
       "neverRests": {
-        "title": "Solence nunca tiene que descansar",
-        "body": "Madrugadas en vela, inquietud al amanecer — Solence sigue disponible a cualquier hora."
+        "title": "Más tiempo para hablar",
+        "body": "Habla más allá del tiempo diario gratuito, con llamadas de hasta 3 minutos y hasta 10 inicios por hora."
       },
       "support": {
         "title": "Apoya lo que estás construyendo",

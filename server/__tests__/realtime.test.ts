@@ -142,6 +142,103 @@ test("release access is enabled by default but reports only the authenticated us
   assert.equal(app.counts().created, 1);
 });
 
+test("free realtime calls use the server-reserved allowance and settle it once", async (t) => {
+  const events: string[] = [];
+  const allowance = { allowed: true, isPremium: false, dailySeconds: 120, remainingSeconds: 80,
+    maxSeconds: 80, resetsAt: new Date(Date.now() + 86400000).toISOString() };
+  const app = await setup(t, true, {
+    hasUnlimited: async () => false,
+    allowanceStore: {
+      access: async () => allowance,
+      reserve: async () => { events.push("reserve"); return allowance; },
+      connect: async () => { events.push("connect"); },
+      finish: async () => { events.push("finish"); },
+    },
+  });
+  assert.equal((await app.access()).result.remainingSeconds, 80);
+  const call = await app.send({ sdp, maxSeconds: 9000, isPremium: true });
+  assert.equal(call.response.status, 200);
+  assert.equal(call.result.maxSeconds, 80, "client cannot choose its own quota");
+  assert.ok(call.result.expiresAt);
+  await app.end(call.result.sessionId);
+  await app.end(call.result.sessionId);
+  assert.deepEqual(events, ["reserve", "connect", "finish"]);
+});
+
+test("exhausted free allowance denies provider calls and context creation", async (t) => {
+  const app = await setup(t, true, {
+    loadContext: async () => { throw new Error("Context must not be loaded"); },
+    allowanceStore: {
+      access: async () => { throw new Error("Not used"); },
+      reserve: async () => { throw Object.assign(new Error("Daily voice time used."), { status: 429, code: "DAILY_VOICE_LIMIT" }); },
+      connect: async () => { throw new Error("Must not connect"); },
+      finish: async () => { throw new Error("No reservation was made"); },
+    },
+  });
+  const result = await app.send({ sdp });
+  assert.equal(result.response.status, 429);
+  assert.equal(result.result.code, "DAILY_VOICE_LIMIT");
+  assert.equal(app.counts().created, 0);
+});
+
+test("provider startup failures return the unused allowance reservation", async (t) => {
+  let settled = 0;
+  let connected = 0;
+  const app = await setup(t, true, {
+    allowanceStore: {
+      access: async () => { throw new Error("Not used"); },
+      reserve: async () => ({ allowed: true, isPremium: false, remainingSeconds: 120,
+        dailySeconds: 120, maxSeconds: 120, resetsAt: new Date(Date.now() + 86400000).toISOString() }),
+      connect: async () => { connected++; },
+      finish: async () => { settled++; },
+    },
+  });
+  app.failProvider();
+  assert.equal((await app.send({ sdp })).response.status, 502);
+  assert.equal(connected, 0);
+  assert.equal(settled, 1);
+});
+
+test("the server ends a call when its reserved free time expires", async (t) => {
+  let settled = 0;
+  const app = await setup(t, true, {
+    allowanceStore: {
+      access: async () => { throw new Error("Not used"); },
+      reserve: async () => ({ allowed: true, isPremium: false, remainingSeconds: 1,
+        dailySeconds: 120, maxSeconds: 1, resetsAt: new Date(Date.now() + 86400000).toISOString() }),
+      connect: async () => {},
+      finish: async () => { settled++; },
+    },
+  });
+  const call = await app.send({ sdp });
+  assert.equal(call.result.maxSeconds, 1);
+  await new Promise(resolve => setTimeout(resolve, 1150));
+  assert.equal(app.counts().closed, 1);
+  assert.equal(settled, 1);
+});
+
+test("a stop request on another production instance ends only the owner's stored provider call", async (t) => {
+  let hungUp = false;
+  const ended = { saved: 2, saveError: false, usageError: false, conversationId: 42 };
+  const app = await setup(t, true, {
+    hangupCall: async id => { assert.equal(id, "rtc_stored_call"); hungUp = true; },
+    allowanceStore: {
+      access: async () => { throw new Error("Not used"); },
+      reserve: async () => { throw new Error("Not used"); },
+      connect: async () => {},
+      finish: async () => { throw new Error("Owner already settled"); },
+      lookup: async (_id, userId) => userId !== "a" ? null : {
+        providerCallId: "rtc_stored_call", conversationId: 42, endResult: hungUp ? ended : null,
+      },
+    },
+  });
+  assert.equal((await app.end("stored-session", "other")).response.status, 404);
+  assert.equal(hungUp, false);
+  assert.deepEqual((await app.end("stored-session")).result, ended);
+  assert.equal(hungUp, true);
+  assert.deepEqual((await app.end("stored-session")).result, ended);
+});
+
 test("live calls require authentication and a bounded valid offer", async (t) => {
   const app = await setup(t);
   assert.equal((await app.send({ sdp }, "")).response.status, 401);

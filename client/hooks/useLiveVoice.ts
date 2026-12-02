@@ -7,7 +7,7 @@ import { realtimeTranscript, type LiveVoiceTurn } from "@shared/realtime";
 
 type State = "idle" | "connecting" | "listening" | "thinking" | "speaking" | "stopping";
 
-export function useLiveVoice() {
+export function useLiveVoice(conversationId?: number) {
   const [state, setState] = useState<State>("idle");
   const [error, setError] = useState("");
   const [turns, setTurns] = useState<LiveVoiceTurn[]>([]);
@@ -22,6 +22,7 @@ export function useLiveVoice() {
   const mounted = useRef(true);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const requestTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const callExpires = useRef(0);
   const stopRef = useRef<() => Promise<void>>(async () => {});
 
   const stop = useCallback(async () => {
@@ -58,6 +59,7 @@ export function useLiveVoice() {
     } catch (e) {
       if (mounted.current) setError(e instanceof Error ? e.message : "Could not confirm the call ended.");
     } finally {
+      void queryClient.invalidateQueries({ queryKey: ["/api/chat/realtime/access"] });
       if (!starting.current) {
         busy.current = false;
         if (mounted.current) { setState("idle"); setMuted(false); }
@@ -73,6 +75,7 @@ export function useLiveVoice() {
     const current = ++generation.current;
     const valid = () => mounted.current && current === generation.current;
     setError(""); setTurns([]); setMuted(false); setState("connecting");
+    callExpires.current = 0;
     try {
       const token = await AsyncStorage.getItem("solence_auth_token");
       if (!token) throw new Error("Please sign in to try live voice.");
@@ -100,7 +103,9 @@ export function useLiveVoice() {
         },
         disconnected: () => {
           if (!valid()) return;
-          setError("The live connection ended. You can start another call.");
+          if (!callExpires.current || Date.now() < callExpires.current - 1500) {
+            setError("The live connection ended. Please try again.");
+          }
           void stopRef.current();
         },
       });
@@ -116,22 +121,26 @@ export function useLiveVoice() {
       const response = await fetch(`${getApiUrl()}/api/chat/realtime`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ sdp: offer }),
+        body: JSON.stringify({ sdp: offer, ...(conversationId ? { conversationId } : {}) }),
         signal: abort.signal,
       });
       const result = await response.json();
       if (requestTimer.current) clearTimeout(requestTimer.current);
       requestTimer.current = null;
-      if (!response.ok) throw new Error(result.error || "Could not connect live voice.");
+      if (!response.ok) {
+        void queryClient.invalidateQueries({ queryKey: ["/api/chat/realtime/access"] });
+        throw new Error(result.error || "Could not connect live voice.");
+      }
       // Keep the ID even if the user cancelled while the request completed,
       // so the authenticated teardown can hang up the provider call.
       session.current = { id: result.sessionId, token };
+      const expires = typeof result.expiresAt === "string" ? new Date(result.expiresAt).getTime() : Date.now() + result.maxSeconds * 1000;
+      callExpires.current = expires;
       if (!valid()) { await stopRef.current(); return; }
       await connection.answer(result.sdp);
       if (!valid()) return;
       setState("listening");
       setSecondsLeft(result.maxSeconds);
-      const expires = Date.now() + result.maxSeconds * 1000;
       timer.current = setInterval(() => {
         const remaining = Math.max(0, Math.ceil((expires - Date.now()) / 1000));
         if (mounted.current) setSecondsLeft(remaining);
@@ -148,7 +157,7 @@ export function useLiveVoice() {
         if (mounted.current) { setState("idle"); setMuted(false); }
       }
     }
-  }, []);
+  }, [conversationId]);
 
   useEffect(() => {
     mounted.current = true;

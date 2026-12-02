@@ -1,14 +1,18 @@
 {
   "liveVoice": {
-    "entry": "Live voice · Unlimited",
+    "entry": "Talk with Solence",
+    "freeBadge": "SOLENCE · LIVE VOICE",
     "badge": "SOLENCE UNLIMITED · LIVE VOICE",
-    "checking": "Checking your Unlimited subscription…",
-    "retry": "Could not verify your subscription. Tap to retry.",
-    "requiresUnlimited": "Live voice is included with an active Solence Unlimited subscription. Standard voice remains available on your current plan.",
+    "checking": "Checking your voice allowance…",
+    "retry": "Could not check your voice allowance. Tap to retry.",
+    "requiresUnlimited": "You've used your 2 free voice minutes for today. Come back after the daily reset or get more time with Unlimited.",
+    "remaining": "{{time}} free voice time left today",
+    "reset": "Daily allowance resets at {{time}}.",
     "upgrade": "Get Unlimited or restore a purchase",
     "benefitTitle": "Natural live voice",
-    "benefitBody": "Talk freely and interrupt naturally in the iOS and Android apps. Calls last up to 3 minutes, with up to 10 starts per hour.",
-    "notice": "Completed turns are saved to your chat history. Audio is sent to OpenAI. Unlimited includes live voice: up to 3 minutes per call and 10 call starts per hour. Standard voice is still available."
+    "benefitBody": "More realtime voice beyond the 2 free minutes per day. Calls last up to 3 minutes, with up to 10 starts per hour.",
+    "freeNotice": "You get 2 free minutes of connected voice time per day, including listening, silence, and mute. Resets at midnight UTC. Completed turns are saved to chat history. Audio is sent to OpenAI.",
+    "notice": "Completed turns are saved to your chat history. Audio is sent to OpenAI. Unlimited includes live voice: up to 3 minutes per call and 10 call starts per hour."
   },
   "common": {
     "cancel": "Cancel",
@@ -581,7 +585,7 @@
     "header": "Solence Premium",
     "eyebrow": "Solence Premium",
     "headline": "Stay in conversation,\nevery day.",
-    "subhead": "On the free plan, Solence rests once you reach the daily limit. Premium gives you 250 conversations a day — more than enough space to process what matters.",
+    "subhead": "Everyone gets 2 free minutes of realtime voice per day. Premium gives you more voice time and up to 250 text messages a day.",
     "price": "$9.99 / month",
     "priceAmount": "$9.99",
     "pricePer": "per month",
@@ -590,7 +594,7 @@
       "name": "Where you are now",
       "free": "$0",
       "tokensTitle": "{{tokens}} tokens per day",
-      "tokensBody": "Roughly enough for a focused conversation each day.",
+      "tokensBody": "For typed chat, plus 2 free minutes of realtime voice per day.",
       "restTitle": "Solence rests when the cap is reached",
       "restBody": "Comes back {{when}}.",
       "tomorrow": "tomorrow"
@@ -602,12 +606,12 @@
     "recommended": "Recommended",
     "benefits": {
       "convos": {
-        "title": "250 conversations per day",
-        "body": "Talk to Solence whenever you need to — 250 conversations a day is more than enough space."
+        "title": "250 text messages per day",
+        "body": "Room to write and reflect, separate from your realtime voice calls."
       },
       "neverRests": {
-        "title": "Solence never has to rest",
-        "body": "Late-night spirals, early-morning unease — Solence stays available through every hour."
+        "title": "More time to talk",
+        "body": "Keep talking beyond the free daily voice allowance, with calls up to 3 minutes and up to 10 starts per hour."
       },
       "support": {
         "title": "Support what you're building",

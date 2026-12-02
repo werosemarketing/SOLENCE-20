@@ -1072,6 +1072,7 @@ export default function SolenceScreen({
         headers: textHeaders,
         body: JSON.stringify({
           text,
+          textOnly: true,
           ...(activeConversationId != null
             ? { conversationId: activeConversationId }
             : {}),
@@ -1220,27 +1221,9 @@ export default function SolenceScreen({
   };
 
   const handleOrbPress = () => {
-    if (voiceState === "idle") {
-      if (maybePromptPreMood({ kind: "orb" })) return;
-      setShowStarters(false);
-      setIsConversationActive(true);
-      shouldContinueListeningRef.current = true;
-      startRecording();
-    } else if (voiceState === "listening") {
-      stopRecording();
-    } else if (voiceState === "speaking") {
-      audioPlayingRef.current = false;
-      if (Platform.OS === "web" && webAudioRef.current) {
-        webAudioRef.current.pause();
-        webAudioRef.current.onended = null;
-      } else {
-        audioPlayer.pause();
-      }
-      setShowStarters(false);
-      setIsConversationActive(true);
-      shouldContinueListeningRef.current = true;
-      startRecording();
-    }
+    dismissMessageKeyboard();
+    if (maybePromptPreMood({ kind: "orb" })) return;
+    navigation.navigate("LiveVoice", activeConversationId ? { conversationId: activeConversationId } : undefined);
   };
 
   // Centralizes the bookkeeping every successful user turn needs to do: bump
@@ -1278,10 +1261,7 @@ export default function SolenceScreen({
     pendingPostMoodActionRef.current = null;
     if (!action) return;
     if (action.kind === "orb") {
-      setShowStarters(false);
-      setIsConversationActive(true);
-      shouldContinueListeningRef.current = true;
-      startRecording();
+      navigation.navigate("LiveVoice", activeConversationId ? { conversationId: activeConversationId } : undefined);
     } else {
       sendTextToAPI(action.text);
     }
@@ -1498,13 +1478,12 @@ export default function SolenceScreen({
     : "rgba(0, 0, 0, 0.06)";
 
   const getStateText = () => {
+    if (voiceState === "idle") return t("liveVoice.entry");
     if (permissionDenied) return t("solence.permissionDeniedShort");
     if (tokensRemaining <= 0 && !isSubscribed) {
       return t("solence.comesBack", { when: formatResetTime(nextResetAt) });
     }
     switch (voiceState) {
-      case "idle":
-        return t("solence.tapToBegin");
       case "listening":
         return t("solence.listening");
       case "responding":
@@ -1710,18 +1689,6 @@ export default function SolenceScreen({
           ) : null}
 
           <View style={styles.orbContainer}>
-            {Platform.OS !== "web" && voiceState === "idle" && !isConversationActive ? (
-              <Pressable
-                testID="try-live-voice"
-                accessibilityRole="button"
-                onPress={() => navigation.navigate("LiveVoice")}
-                style={{ padding: 12, marginBottom: 12 }}
-              >
-                <Text style={{ color: theme.orbPrimary, textAlign: "center", fontWeight: "600" }}>
-                  {t("liveVoice.entry")}
-                </Text>
-              </Pressable>
-            ) : null}
             <Pressable
               onPress={handleOrbPress}
               disabled={voiceState === "responding"}

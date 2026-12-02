@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { View, Text, Pressable, ScrollView, StyleSheet, Linking } from "react-native";
+import { View, Text, Pressable, ScrollView, StyleSheet, Linking, Platform } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/hooks/useTheme";
@@ -8,7 +8,7 @@ import { LiveUsagePanel } from "@/components/LiveUsagePanel";
 import { CrisisBanner } from "@/components/CrisisBanner";
 import { containsCrisisLanguage } from "@/lib/rating";
 import { useLiveVoiceAccess } from "@/hooks/useLiveVoiceAccess";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import { useTranslation } from "react-i18next";
@@ -16,7 +16,8 @@ import { useTranslation } from "react-i18next";
 export default function LiveVoiceScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
-  const voice = useLiveVoice();
+  const route = useRoute<RouteProp<RootStackParamList, "LiveVoice">>();
+  const voice = useLiveVoice(route.params?.conversationId);
   const access = useLiveVoiceAccess();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { t } = useTranslation();
@@ -24,6 +25,8 @@ export default function LiveVoiceScreen() {
   const [showCrisis, setShowCrisis] = useState(true);
   const active = voice.state !== "idle" && voice.state !== "stopping";
   const connected = active && voice.state !== "connecting";
+  const freeSeconds = active ? voice.secondsLeft : access.data?.remainingSeconds ?? 0;
+  const freeTime = `${Math.floor(freeSeconds / 60)}:${String(freeSeconds % 60).padStart(2, "0")}`;
   const labels = {
     idle: "Ready when you are", connecting: "Connecting live audio…",
     listening: voice.muted ? "Microphone muted" : "Listening — just speak naturally",
@@ -32,12 +35,18 @@ export default function LiveVoiceScreen() {
   };
   return (
     <View style={[styles.container, { backgroundColor: theme.backgroundRoot, paddingBottom: insets.bottom + 16 }]}>
-      <Text style={[styles.badge, { color: theme.textMuted }]}>{t("liveVoice.badge")}</Text>
+      <Text style={[styles.badge, { color: theme.textMuted }]}>{t(access.data?.isPremium ? "liveVoice.badge" : "liveVoice.freeBadge")}</Text>
       <Text style={[styles.title, { color: theme.text }]}>A more natural conversation</Text>
       <Text style={[styles.description, { color: theme.textMuted }]}>
         Start once, then talk freely. Solence hears your voice directly and streams its reply.
         You can interrupt without tapping. Each call is limited to 3 minutes.
       </Text>
+      {access.data && !access.data.isPremium ? <View testID="daily-voice-allowance">
+        <Text style={[styles.status, { color: theme.text }]}>{t("liveVoice.remaining", { time: freeTime })}</Text>
+        <Text style={[styles.notice, { color: theme.textMuted }]}>
+          {t("liveVoice.reset", { time: new Date(access.data.resetsAt).toLocaleString() })}
+        </Text>
+      </View> : null}
       <View style={[styles.orb, { backgroundColor: theme.orbPrimary }]}>
         <Feather name={voice.muted ? "mic-off" : voice.state === "speaking" ? "volume-2" : "mic"} size={42} color="#FFFFFF" />
       </View>
@@ -79,7 +88,7 @@ export default function LiveVoiceScreen() {
       </View> : null}
       {voice.error ? <View accessibilityRole="alert">
         <Text selectable style={[styles.error, { color: theme.text }]}>{voice.error}</Text>
-        {voice.error.includes("permission") ? <Pressable onPress={() => { void Linking.openSettings(); }}>
+        {voice.error.includes("permission") && Platform.OS !== "web" ? <Pressable onPress={() => { void Linking.openSettings(); }}>
           <Text style={[styles.error, { color: theme.orbPrimary }]}>Open microphone settings</Text>
         </Pressable> : null}
       </View> : null}
@@ -93,7 +102,7 @@ export default function LiveVoiceScreen() {
         {__DEV__ ? <LiveUsagePanel active={voice.state !== "idle"} /> : null}
       </ScrollView>
       <Text style={[styles.notice, { color: theme.textMuted }]}>
-        {t("liveVoice.notice")}
+        {t(access.data?.isPremium ? "liveVoice.notice" : "liveVoice.freeNotice")}
       </Text>
     </View>
   );

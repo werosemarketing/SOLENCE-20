@@ -3,9 +3,9 @@ name: Live voice experiment
 description: Scope and validation rules for the native conversational voice trial.
 ---
 
-Realtime should be the default and only voice experience in production, with a small free daily allowance and more access in the existing Unlimited subscription. Do not create a new subscription tier or offer the old standard voice as a separate option or quota fallback.
+Realtime should be the default and only voice experience in production, with 2 free minutes per user per day and more access in the existing Unlimited subscription. Do not create a new subscription tier or offer the old standard voice as a separate option or quota fallback.
 
-**Why:** After choosing the existing Unlimited plan, the user requested a little free access each day and clarified that realtime "should be the default and only."
+**Why:** After choosing the existing Unlimited plan, the user requested a little free access each day, clarified that realtime "should be the default and only," and selected 2 minutes daily.
 
 **How to apply:** Enforce daily free usage and subscription access on the server; never trust client entitlement or usage claims. Keep provider credentials on the backend, retain Solence's identity and crisis boundaries, and preserve bounded call duration and rate limits. When free usage runs out, show the limit and upgrade option instead of switching voice models. This product decision is not permission to publish or submit builds automatically.
 

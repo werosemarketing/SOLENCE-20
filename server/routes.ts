@@ -64,6 +64,7 @@ import {
 import { getDailyPromptForDate } from "./dailyPrompts";
 import { embedTextWithTimeout, embedTexts, cosineSimilarity } from "./embeddings";
 import { registerRealtimeRoutes } from "./realtime";
+import { liveAllowanceStore } from "./live-allowance";
 
 const audioBodyParser = express.json({ limit: "50mb" });
 
@@ -1257,6 +1258,7 @@ export async function detectCrisisSignal(text: string): Promise<boolean> {
 
 export async function registerRoutes(app: Express): Promise<Server> {
   registerRealtimeRoutes(app, {
+    allowanceStore: liveAllowanceStore,
     hasUnlimited: async (userId) => {
       const [user] = await db.select({ isPremium: users.isPremium }).from(users)
         .where(eq(users.id, userId)).limit(1);
@@ -3704,7 +3706,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const assistantTranscript = response.choices[0]?.message?.content || "";
 
       let audioData = "";
-      if (assistantTranscript) {
+      if (assistantTranscript && req.body.textOnly !== true) {
         // If TTS fails after the chat call already succeeded, fall back to a
         // text-only response rather than throwing — otherwise the outer catch
         // would refund the reservation even though chat tokens were consumed.
@@ -3724,7 +3726,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // The TTS endpoint doesn't report token usage, so estimate its input
       // tokens from the transcript length (~4 chars/token) and sum with the
       // chat call's usage so the daily free-tier accounting stays sensible.
-      const ttsTokensEstimate = Math.ceil(assistantTranscript.length / 4);
+      const ttsTokensEstimate = req.body.textOnly === true ? 0 : Math.ceil(assistantTranscript.length / 4);
       const totalTokens = (response.usage?.total_tokens || 0) + ttsTokensEstimate;
       // Skip usage recording entirely while a referral credit is active —
       // the daily-cap chart honestly reflects "this was free during the

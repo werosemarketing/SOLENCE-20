@@ -177,6 +177,20 @@ export const liveVoiceSessions = pgTable("live_voice_sessions", {
   pricingVersion: text("pricing_version").notNull(),
 }, (table) => ({ userStartedIdx: index("live_voice_sessions_user_started_idx").on(table.userId, table.startedAt) }));
 
+export const liveVoiceAllowances = pgTable("live_voice_allowances", {
+  id: text("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  isFree: boolean("is_free").notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+  connectedAt: timestamp("connected_at", { withTimezone: true }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  maxSeconds: integer("max_seconds").notNull(),
+  chargedSeconds: integer("charged_seconds"),
+  providerCallId: text("provider_call_id"),
+  endResult: jsonb("end_result").$type<{ saved: number; saveError: boolean; usageError: boolean; conversationId: number }>(),
+}, table => ({ userStartedIdx: index("live_voice_allowances_user_started_idx").on(table.userId, table.startedAt) }));
+
 export const messages = pgTable(
   "messages",
   {

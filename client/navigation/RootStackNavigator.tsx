@@ -49,7 +49,7 @@ export type RootStackParamList = {
   };
   Breathing: undefined;
   WeeklySummary: { weekOffset?: number } | undefined;
-  LiveVoice: undefined;
+  LiveVoice: { conversationId?: number } | undefined;
   Legal: undefined;
 };
 
@@ -443,11 +443,11 @@ export default function RootStackNavigator() {
           title: t("weeklySummary.header"),
         }}
       />
-      {Platform.OS !== "web" ? <Stack.Screen
+      <Stack.Screen
         name="LiveVoice"
         component={LiveVoiceScreen}
         options={{ title: "Live voice" }}
-      /> : null}
+      />
       <Stack.Screen
         name="Legal"
         options={{

@@ -103,6 +103,7 @@ __export(schema_exports, {
   insertConversationSchema: () => insertConversationSchema,
   insertMessageSchema: () => insertMessageSchema,
   insertUserSchema: () => insertUserSchema,
+  liveVoiceAllowances: () => liveVoiceAllowances,
   liveVoiceSessions: () => liveVoiceSessions,
   messages: () => messages,
   moodEntries: () => moodEntries,
@@ -235,6 +236,19 @@ var liveVoiceSessions = pgTable("live_voice_sessions", {
   estimatedUsd: doublePrecision("estimated_usd").notNull().default(0),
   pricingVersion: text("pricing_version").notNull()
 }, (table) => ({ userStartedIdx: index("live_voice_sessions_user_started_idx").on(table.userId, table.startedAt) }));
+var liveVoiceAllowances = pgTable("live_voice_allowances", {
+  id: text("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  isFree: boolean("is_free").notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+  connectedAt: timestamp("connected_at", { withTimezone: true }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  maxSeconds: integer("max_seconds").notNull(),
+  chargedSeconds: integer("charged_seconds"),
+  providerCallId: text("provider_call_id"),
+  endResult: jsonb("end_result").$type()
+}, (table) => ({ userStartedIdx: index("live_voice_allowances_user_started_idx").on(table.userId, table.startedAt) }));
 var messages = pgTable(
   "messages",
   {
@@ -375,6 +389,7 @@ var db = drizzle(pool, { schema: schema_exports });
 
 // shared/realtime.ts
 var LIVE_VOICE_MAX_SECONDS = 180;
+var LIVE_VOICE_FREE_DAILY_SECONDS = 120;
 function realtimeTranscript(event) {
   const user = event.type === "conversation.item.input_audio_transcription.completed";
   const assistant = event.type === "response.output_audio_transcript.done" || event.type === "response.audio_transcript.done";
@@ -645,7 +660,7 @@ function warnIfReferralDomainMissing() {
 
 // server/routes.ts
 import JSZip from "jszip";
-import { eq as eq4, desc as desc3, inArray, and as and3, lt as lt2, gte as gte2, isNull as isNull2 } from "drizzle-orm";
+import { eq as eq5, desc as desc3, inArray, and as and4, lt as lt2, gte as gte3, isNull as isNull3 } from "drizzle-orm";
 
 // server/tokens.ts
 import { eq as eq3, and as and2, gte, lt, sql as sql4 } from "drizzle-orm";
@@ -897,6 +912,17 @@ import { z as z2 } from "zod";
 // server/realtime-provider.ts
 import WebSocket from "ws";
 import { createHash } from "node:crypto";
+async function hangupLiveProviderCall(callId) {
+  if (!/^rtc_[\w-]+$/.test(callId)) throw new Error("Invalid live call reference.");
+  const apiKey = process.env.OPENAI_REALTIME_API_KEY || process.env.OPENAI_API_KEY;
+  if (!apiKey) throw new Error("Live voice is not configured on this server.");
+  const result = await fetch(`https://api.openai.com/v1/realtime/calls/${callId}/hangup`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}` },
+    signal: AbortSignal.timeout(5e3)
+  });
+  if (!result.ok && result.status !== 404) throw new Error("Could not confirm live call ended.");
+}
 async function providerError(response, stage) {
   const body = await response.json().catch(() => ({}));
   const code = body.error?.code?.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80);
@@ -991,7 +1017,7 @@ var startLiveProviderCall = async (sdp, config, userId, onEvent, onDisconnect) =
         if (!closed) onDisconnect();
       });
     });
-    return { sdp: answer, close };
+    return { sdp: answer, providerCallId: callId, close };
   } catch (error) {
     await close().catch(() => {
     });
@@ -1019,9 +1045,9 @@ function registerRealtimeRoutes(app2, options) {
   };
   app2.get("/api/chat/realtime/access", gate, options.requireAuth, async (req, res) => {
     try {
-      res.json({ allowed: await options.hasUnlimited(req.user.userId), maxSeconds: LIVE_VOICE_MAX_SECONDS });
+      res.json(options.allowanceStore ? await options.allowanceStore.access(req.user.userId) : { allowed: await options.hasUnlimited(req.user.userId), maxSeconds: LIVE_VOICE_MAX_SECONDS });
     } catch {
-      res.status(503).json({ error: "Could not verify your Unlimited subscription. Please retry." });
+      res.status(503).json({ error: "Could not check your voice allowance. Please retry." });
     }
   });
   async function saveUsage(session) {
@@ -1056,6 +1082,14 @@ function registerRealtimeRoutes(app2, options) {
       await saveUsage(session).catch(() => {
         session.usageError = true;
       });
+      await options.allowanceStore?.finish(id, session.record.endedAt, {
+        saved: session.saved,
+        saveError: session.saveError,
+        usageError: session.usageError,
+        conversationId: session.conversationId
+      }).catch(() => {
+        session.usageError = true;
+      });
       if (session.saved >= 2 && !session.saveError && options.finalizeConversation) {
         void options.finalizeConversation(session.conversationId, session.language).catch(() => {
           console.error("Live voice reflection generation failed; history backfill can retry.");
@@ -1074,9 +1108,11 @@ function registerRealtimeRoutes(app2, options) {
       return;
     }
     try {
-      if (!await options.hasUnlimited(userId)) {
-        res.status(403).json({ code: "UNLIMITED_REQUIRED", error: "Live voice is included with Solence Unlimited. Upgrade or restore your purchase to continue." });
-        return;
+      if (!options.allowanceStore) {
+        if (!await options.hasUnlimited(userId)) {
+          res.status(403).json({ code: "UNLIMITED_REQUIRED", error: "Live voice is included with Solence Unlimited. Upgrade or restore your purchase to continue." });
+          return;
+        }
       }
     } catch {
       res.status(503).json({ error: "Could not verify your Unlimited subscription. Please retry." });
@@ -1100,6 +1136,7 @@ function registerRealtimeRoutes(app2, options) {
     for (const key of keys) starts.set(key, [...starts.get(key) ?? [], now]);
     pending.add(userId);
     let id;
+    let reserved = false;
     let disconnected = false;
     res.on("close", () => {
       if (!res.writableEnded) {
@@ -1108,9 +1145,14 @@ function registerRealtimeRoutes(app2, options) {
       }
     });
     try {
-      const ctx = await options.loadContext(userId, parsed.data.conversationId);
-      if (disconnected) return;
       id = randomUUID();
+      const allowance = options.allowanceStore ? await options.allowanceStore.reserve(userId, id) : void 0;
+      reserved = !!allowance;
+      const ctx = await options.loadContext(userId, parsed.data.conversationId);
+      if (disconnected) {
+        if (reserved) await options.allowanceStore.finish(id, /* @__PURE__ */ new Date());
+        return;
+      }
       const session = {
         userId,
         conversationId: ctx.conversationId,
@@ -1122,6 +1164,7 @@ function registerRealtimeRoutes(app2, options) {
         usageTracker: createLiveUsageTracker(),
         usageError: false,
         language: ctx.language,
+        maxSeconds: allowance?.maxSeconds ?? LIVE_VOICE_MAX_SECONDS,
         record: {
           id,
           userId,
@@ -1180,6 +1223,18 @@ function registerRealtimeRoutes(app2, options) {
       }
       session.record.connectedAt = /* @__PURE__ */ new Date();
       session.record.status = "active";
+      if (allowance && !allowance.isPremium) {
+        session.maxSeconds = Math.min(
+          session.maxSeconds,
+          Math.floor((new Date(allowance.resetsAt).getTime() - Date.now()) / 1e3)
+        );
+        if (session.maxSeconds <= 0) throw new Error("The daily allowance just reset. Please start a new call.");
+      }
+      session.timer = setTimeout(() => {
+        if (id) void end(id);
+      }, session.maxSeconds * 1e3);
+      session.timer.unref();
+      if (options.allowanceStore) await options.allowanceStore.connect(id, session.record.connectedAt, session.call.providerCallId);
       try {
         await saveUsage(session);
       } catch {
@@ -1189,20 +1244,22 @@ function registerRealtimeRoutes(app2, options) {
         await end(id);
         return;
       }
-      session.timer = setTimeout(() => {
-        if (id) void end(id);
-      }, LIVE_VOICE_MAX_SECONDS * 1e3);
-      session.timer.unref();
       res.json({
         sessionId: id,
         sdp: session.call.sdp,
         conversationId: ctx.conversationId,
-        maxSeconds: LIVE_VOICE_MAX_SECONDS
+        maxSeconds: session.maxSeconds,
+        ...allowance ? { expiresAt: new Date(session.record.connectedAt.getTime() + session.maxSeconds * 1e3).toISOString() } : {}
       });
     } catch (error) {
-      if (id) await end(id);
-      if (!disconnected) res.status(502).json({
-        error: error instanceof Error ? error.message : "Could not start live voice."
+      if (id && active.has(id)) await end(id);
+      else if (id && reserved) await options.allowanceStore.finish(id, /* @__PURE__ */ new Date()).catch(() => {
+      });
+      const denied = error;
+      const status = [401, 409, 429].includes(denied?.status ?? 0) ? denied.status : 502;
+      if (!disconnected) res.status(status).json({
+        error: error instanceof Error ? error.message : "Could not start live voice.",
+        ...denied?.code ? { code: denied.code, access: denied.access } : {}
       });
     } finally {
       pending.delete(userId);
@@ -1212,6 +1269,33 @@ function registerRealtimeRoutes(app2, options) {
     const id = String(req.params.id);
     const session = active.get(id);
     if (!session || session.userId !== req.user.userId) {
+      if (options.allowanceStore?.lookup) {
+        try {
+          const record = await options.allowanceStore.lookup(id, req.user.userId);
+          if (record?.endResult) {
+            res.json(record.endResult);
+            return;
+          }
+          if (record?.providerCallId) {
+            await (options.hangupCall ?? hangupLiveProviderCall)(record.providerCallId);
+            for (let attempt = 0; attempt < 8; attempt++) {
+              const finished = await options.allowanceStore.lookup(id, req.user.userId);
+              if (finished?.endResult) {
+                res.json(finished.endResult);
+                return;
+              }
+              await new Promise((resolve2) => setTimeout(resolve2, 250));
+            }
+            const result = { saved: 0, saveError: true, usageError: true, conversationId: record.conversationId ?? 0 };
+            await options.allowanceStore.finish(id, /* @__PURE__ */ new Date(), result);
+            res.json(result);
+            return;
+          }
+        } catch {
+          res.status(503).json({ error: "Could not confirm the call ended. Please retry." });
+          return;
+        }
+      }
       res.status(404).json({ error: "Live call not found." });
       return;
     }
@@ -1224,6 +1308,143 @@ function registerRealtimeRoutes(app2, options) {
     });
   });
 }
+
+// server/live-allowance.ts
+import { and as and3, eq as eq4, gt as gt2, gte as gte2, lte, isNull as isNull2, sql as sql5 } from "drizzle-orm";
+
+// server/live-allowance-policy.ts
+var LiveAllowanceError = class extends Error {
+  constructor(status, code, message, access) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.access = access;
+  }
+};
+function dailyVoiceWindow(now) {
+  const start = new Date(now);
+  start.setUTCHours(0, 0, 0, 0);
+  return { start, reset: new Date(start.getTime() + 864e5) };
+}
+function voiceAccess(isPremium, used, now) {
+  const { reset } = dailyVoiceWindow(now);
+  const remainingSeconds = Math.max(0, LIVE_VOICE_FREE_DAILY_SECONDS - used);
+  const maxSeconds = isPremium ? LIVE_VOICE_MAX_SECONDS : Math.min(remainingSeconds, Math.floor((reset.getTime() - now.getTime()) / 1e3));
+  return {
+    allowed: maxSeconds > 0,
+    isPremium,
+    remainingSeconds,
+    dailySeconds: LIVE_VOICE_FREE_DAILY_SECONDS,
+    maxSeconds,
+    resetsAt: reset.toISOString()
+  };
+}
+function chargedVoiceSeconds(maxSeconds, connectedAt, endedAt) {
+  return connectedAt ? Math.min(maxSeconds, Math.max(0, Math.ceil((endedAt.getTime() - connectedAt.getTime()) / 1e3))) : 0;
+}
+
+// server/live-allowance.ts
+function createLiveAllowanceStore(database = db, clock = () => /* @__PURE__ */ new Date()) {
+  async function accessIn(tx, userId, now, premium) {
+    const { start, reset } = dailyVoiceWindow(now);
+    if (!premium) {
+      const [credit] = await tx.select({ id: referralCredits.id }).from(referralCredits).where(and3(
+        eq4(referralCredits.userId, userId),
+        lte(referralCredits.startsAt, now),
+        gt2(referralCredits.endsAt, now)
+      )).limit(1);
+      premium = !!credit;
+    }
+    const [usage] = await tx.select({
+      used: sql5`coalesce(sum(coalesce(${liveVoiceAllowances.chargedSeconds}, ${liveVoiceAllowances.maxSeconds})), 0)::int`
+    }).from(liveVoiceAllowances).where(and3(
+      eq4(liveVoiceAllowances.userId, userId),
+      eq4(liveVoiceAllowances.isFree, true),
+      gte2(liveVoiceAllowances.startedAt, start),
+      sql5`${liveVoiceAllowances.startedAt} < ${reset}`
+    ));
+    return voiceAccess(premium, usage?.used ?? 0, now);
+  }
+  return {
+    async access(userId) {
+      const [user] = await database.select({ premium: users.isPremium }).from(users).where(eq4(users.id, userId));
+      if (!user) throw new LiveAllowanceError(401, "SIGN_IN_REQUIRED", "Please sign in again.");
+      return accessIn(database, userId, clock(), user.premium);
+    },
+    async reserve(userId, id) {
+      return database.transaction(async (tx) => {
+        const [user] = await tx.select({ premium: users.isPremium }).from(users).where(eq4(users.id, userId)).for("update");
+        if (!user) throw new LiveAllowanceError(401, "SIGN_IN_REQUIRED", "Please sign in again.");
+        const now = clock();
+        const [recent] = await tx.select({ count: sql5`count(*)::int` }).from(liveVoiceAllowances).where(and3(
+          eq4(liveVoiceAllowances.userId, userId),
+          gte2(liveVoiceAllowances.startedAt, new Date(now.getTime() - 36e5))
+        ));
+        if ((recent?.count ?? 0) >= 10) throw new LiveAllowanceError(
+          429,
+          "VOICE_START_LIMIT",
+          "Voice call limit reached. You can start up to 10 calls per hour. Please try again later."
+        );
+        const [active] = await tx.select({ id: liveVoiceAllowances.id }).from(liveVoiceAllowances).where(and3(
+          eq4(liveVoiceAllowances.userId, userId),
+          isNull2(liveVoiceAllowances.endedAt),
+          gt2(liveVoiceAllowances.expiresAt, now)
+        )).limit(1);
+        if (active) throw new LiveAllowanceError(409, "CALL_ACTIVE", "End your current call before starting another.");
+        const access = await accessIn(tx, userId, now, user.premium);
+        if (!access.allowed) throw new LiveAllowanceError(
+          429,
+          "DAILY_VOICE_LIMIT",
+          "Your 2 free voice minutes are used for today. Come back after the daily reset or upgrade to Unlimited.",
+          access
+        );
+        await tx.insert(liveVoiceAllowances).values({
+          id,
+          userId,
+          isFree: !access.isPremium,
+          startedAt: now,
+          maxSeconds: access.maxSeconds,
+          // Allow for the bounded provider handshake before the connected clock.
+          expiresAt: new Date(now.getTime() + (access.maxSeconds + 60) * 1e3)
+        });
+        return access;
+      });
+    },
+    async connect(id, connectedAt, providerCallId) {
+      const [reservation] = await database.select().from(liveVoiceAllowances).where(eq4(liveVoiceAllowances.id, id));
+      if (!reservation || reservation.endedAt) throw new Error("Voice allowance reservation is no longer active.");
+      await database.update(liveVoiceAllowances).set({
+        connectedAt,
+        providerCallId,
+        expiresAt: new Date(connectedAt.getTime() + reservation.maxSeconds * 1e3)
+      }).where(and3(eq4(liveVoiceAllowances.id, id), isNull2(liveVoiceAllowances.endedAt)));
+    },
+    async finish(id, endedAt, result) {
+      await database.transaction(async (tx) => {
+        const [reservation] = await tx.select().from(liveVoiceAllowances).where(eq4(liveVoiceAllowances.id, id)).for("update");
+        if (!reservation) return;
+        if (reservation.endedAt) {
+          if (result) await tx.update(liveVoiceAllowances).set({ endResult: result }).where(eq4(liveVoiceAllowances.id, id));
+          return;
+        }
+        await tx.update(liveVoiceAllowances).set({
+          endedAt,
+          chargedSeconds: chargedVoiceSeconds(reservation.maxSeconds, reservation.connectedAt, endedAt),
+          ...result ? { endResult: result } : {}
+        }).where(eq4(liveVoiceAllowances.id, id));
+      });
+    },
+    async lookup(id, userId) {
+      const [record] = await database.select({
+        providerCallId: liveVoiceAllowances.providerCallId,
+        endResult: liveVoiceAllowances.endResult,
+        conversationId: liveVoiceSessions.conversationId
+      }).from(liveVoiceAllowances).leftJoin(liveVoiceSessions, eq4(liveVoiceSessions.id, liveVoiceAllowances.id)).where(and3(eq4(liveVoiceAllowances.id, id), eq4(liveVoiceAllowances.userId, userId))).limit(1);
+      return record ?? null;
+    }
+  };
+}
+var liveAllowanceStore = createLiveAllowanceStore();
 
 // server/routes.ts
 var audioBodyParser2 = express3.json({ limit: "50mb" });
@@ -1321,9 +1542,9 @@ function scheduleSmartTitleBackfill(conversationId, currentTitle, firstUserConte
       if (!smartTitle) return;
       if (smartTitle === currentTitle) return;
       await db.update(conversations).set({ title: smartTitle }).where(
-        and3(
-          eq4(conversations.id, conversationId),
-          eq4(conversations.title, currentTitle)
+        and4(
+          eq5(conversations.id, conversationId),
+          eq5(conversations.title, currentTitle)
         )
       );
     } catch (err) {
@@ -1341,7 +1562,7 @@ async function runSmartTitleBackfillScan(userId) {
   try {
     let userLanguage = DEFAULT_LANGUAGE;
     try {
-      const [userRow] = await db.select({ language: users.language }).from(users).where(eq4(users.id, userId)).limit(1);
+      const [userRow] = await db.select({ language: users.language }).from(users).where(eq5(users.id, userId)).limit(1);
       const stored = userRow?.language ?? null;
       if (stored && LANGUAGE_OPTIONS.includes(stored)) {
         userLanguage = stored;
@@ -1350,14 +1571,14 @@ async function runSmartTitleBackfillScan(userId) {
     }
     const cursor = smartTitleBackfillCursor.get(userId);
     let scanRows = await db.select({ id: conversations.id, title: conversations.title }).from(conversations).where(
-      cursor !== void 0 ? and3(
-        eq4(conversations.userId, userId),
+      cursor !== void 0 ? and4(
+        eq5(conversations.userId, userId),
         lt2(conversations.id, cursor)
-      ) : eq4(conversations.userId, userId)
+      ) : eq5(conversations.userId, userId)
     ).orderBy(desc3(conversations.id)).limit(SMART_TITLE_BACKFILL_SCAN_BATCH_SIZE);
     if (scanRows.length === 0 && cursor !== void 0) {
       smartTitleBackfillCursor.delete(userId);
-      scanRows = await db.select({ id: conversations.id, title: conversations.title }).from(conversations).where(eq4(conversations.userId, userId)).orderBy(desc3(conversations.id)).limit(SMART_TITLE_BACKFILL_SCAN_BATCH_SIZE);
+      scanRows = await db.select({ id: conversations.id, title: conversations.title }).from(conversations).where(eq5(conversations.userId, userId)).orderBy(desc3(conversations.id)).limit(SMART_TITLE_BACKFILL_SCAN_BATCH_SIZE);
     }
     if (scanRows.length === 0) return;
     smartTitleBackfillCursor.set(
@@ -1495,7 +1716,7 @@ Write the reflection JSON now.`;
 async function persistUserMemories(userId, conversationId, texts) {
   if (!texts || texts.length === 0) return;
   try {
-    const existing = await db.select({ text: userMemories.text }).from(userMemories).where(eq4(userMemories.userId, userId));
+    const existing = await db.select({ text: userMemories.text }).from(userMemories).where(eq5(userMemories.userId, userId));
     const seen = new Set(existing.map((r) => r.text.trim().toLowerCase()));
     const fresh = [];
     for (const raw of texts) {
@@ -1514,7 +1735,7 @@ async function persistUserMemories(userId, conversationId, texts) {
     const embeddings = await embedTexts(fresh.map((f) => f.text));
     const rows = fresh.map((f, i) => ({ ...f, embedding: embeddings[i] }));
     await db.insert(userMemories).values(rows);
-    const allIds = await db.select({ id: userMemories.id }).from(userMemories).where(eq4(userMemories.userId, userId)).orderBy(desc3(userMemories.createdAt), desc3(userMemories.id));
+    const allIds = await db.select({ id: userMemories.id }).from(userMemories).where(eq5(userMemories.userId, userId)).orderBy(desc3(userMemories.createdAt), desc3(userMemories.id));
     if (allIds.length > USER_MEMORY_MAX_PER_USER) {
       const toRemove = allIds.slice(USER_MEMORY_MAX_PER_USER).map((r) => r.id);
       if (toRemove.length > 0) {
@@ -1534,7 +1755,7 @@ async function generateAndPersistReflection(conversationId, language = DEFAULT_L
     summary: conversations.reflectionSummary,
     takeaway: conversations.reflectionTakeaway,
     generatedAt: conversations.reflectionGeneratedAt
-  }).from(conversations).where(eq4(conversations.id, conversationId)).limit(1);
+  }).from(conversations).where(eq5(conversations.id, conversationId)).limit(1);
   if (existing?.summary && existing.takeaway && existing.generatedAt) {
     return {
       summary: existing.summary,
@@ -1548,7 +1769,7 @@ async function generateAndPersistReflection(conversationId, language = DEFAULT_L
     const rows = await db.select({
       role: messages.role,
       content: messages.content
-    }).from(messages).where(eq4(messages.conversationId, conversationId)).orderBy(messages.createdAt);
+    }).from(messages).where(eq5(messages.conversationId, conversationId)).orderBy(messages.createdAt);
     const hasUser = rows.some((m) => m.role === "user");
     const hasAssistant = rows.some((m) => m.role === "assistant");
     if (!hasUser || !hasAssistant) return null;
@@ -1560,9 +1781,9 @@ async function generateAndPersistReflection(conversationId, language = DEFAULT_L
       reflectionTakeaway: reflection.takeaway,
       reflectionGeneratedAt: now
     }).where(
-      and3(
-        eq4(conversations.id, conversationId),
-        isNull2(conversations.reflectionSummary)
+      and4(
+        eq5(conversations.id, conversationId),
+        isNull3(conversations.reflectionSummary)
       )
     ).returning({
       summary: conversations.reflectionSummary,
@@ -1587,7 +1808,7 @@ async function generateAndPersistReflection(conversationId, language = DEFAULT_L
       summary: conversations.reflectionSummary,
       takeaway: conversations.reflectionTakeaway,
       generatedAt: conversations.reflectionGeneratedAt
-    }).from(conversations).where(eq4(conversations.id, conversationId)).limit(1);
+    }).from(conversations).where(eq5(conversations.id, conversationId)).limit(1);
     if (after?.summary && after.takeaway && after.generatedAt) {
       return {
         summary: after.summary,
@@ -1610,7 +1831,7 @@ async function runReflectionBackfillScan(userId) {
   try {
     let userLanguage = DEFAULT_LANGUAGE;
     try {
-      const [userRow] = await db.select({ language: users.language }).from(users).where(eq4(users.id, userId)).limit(1);
+      const [userRow] = await db.select({ language: users.language }).from(users).where(eq5(users.id, userId)).limit(1);
       const stored = userRow?.language ?? null;
       if (stored && LANGUAGE_OPTIONS.includes(stored)) {
         userLanguage = stored;
@@ -1618,9 +1839,9 @@ async function runReflectionBackfillScan(userId) {
     } catch {
     }
     const candidates = await db.select({ id: conversations.id }).from(conversations).where(
-      and3(
-        eq4(conversations.userId, userId),
-        isNull2(conversations.reflectionSummary)
+      and4(
+        eq5(conversations.userId, userId),
+        isNull3(conversations.reflectionSummary)
       )
     ).orderBy(desc3(conversations.id)).limit(REFLECTION_BACKFILL_SCAN_BATCH_SIZE);
     if (candidates.length === 0) return;
@@ -1816,7 +2037,7 @@ PERSONALIZATION (from this user's onboarding preferences \u2014 honor these with
 }
 async function seedTestAccount() {
   try {
-    const existing = await db.select().from(users).where(eq4(users.email, "testuser@solence.ai")).limit(1);
+    const existing = await db.select().from(users).where(eq5(users.email, "testuser@solence.ai")).limit(1);
     const hashedPassword = await bcrypt.hash("testuser123", 10);
     if (existing.length === 0) {
       const referralCode = await allocateUniqueReferralCode();
@@ -1827,7 +2048,7 @@ async function seedTestAccount() {
       });
       console.log("Test account seeded: testuser@solence.ai");
     } else {
-      await db.update(users).set({ password: hashedPassword }).where(eq4(users.email, "testuser@solence.ai"));
+      await db.update(users).set({ password: hashedPassword }).where(eq5(users.email, "testuser@solence.ai"));
       try {
         await ensureReferralCodeForUser(existing[0].id);
       } catch (err) {
@@ -1981,8 +2202,9 @@ async function detectCrisisSignal(text2) {
 }
 async function registerRoutes(app2) {
   registerRealtimeRoutes(app2, {
+    allowanceStore: liveAllowanceStore,
     hasUnlimited: async (userId) => {
-      const [user] = await db.select({ isPremium: users.isPremium }).from(users).where(eq4(users.id, userId)).limit(1);
+      const [user] = await db.select({ isPremium: users.isPremium }).from(users).where(eq5(users.id, userId)).limit(1);
       return user?.isPremium === true;
     },
     usageStore: liveUsageStore,
@@ -1991,14 +2213,14 @@ async function registerRoutes(app2) {
     },
     requireAuth,
     loadContext: async (userId, requestedConversationId) => {
-      const [userRow] = await db.select().from(users).where(eq4(users.id, userId)).limit(1);
+      const [userRow] = await db.select().from(users).where(eq5(users.id, userId)).limit(1);
       if (!userRow) throw new Error("Please sign in again.");
       const prefs = serializePreferences(userRow);
       let conversationId;
       if (requestedConversationId !== void 0) {
-        const [owned] = await db.select().from(conversations).where(and3(
-          eq4(conversations.id, requestedConversationId),
-          eq4(conversations.userId, userId)
+        const [owned] = await db.select().from(conversations).where(and4(
+          eq5(conversations.id, requestedConversationId),
+          eq5(conversations.userId, userId)
         )).limit(1);
         if (!owned) throw new Error("Conversation not found.");
         conversationId = owned.id;
@@ -2007,8 +2229,8 @@ async function registerRoutes(app2) {
         conversationId = created.id;
       }
       const [memories, history] = await Promise.all([
-        db.select({ text: userMemories.text }).from(userMemories).where(eq4(userMemories.userId, userId)).orderBy(desc3(userMemories.createdAt)).limit(USER_MEMORY_PROMPT_MAX_ITEMS),
-        db.select({ role: messages.role, content: messages.content }).from(messages).innerJoin(conversations, eq4(conversations.id, messages.conversationId)).where(eq4(conversations.userId, userId)).orderBy(desc3(messages.createdAt)).limit(12)
+        db.select({ text: userMemories.text }).from(userMemories).where(eq5(userMemories.userId, userId)).orderBy(desc3(userMemories.createdAt)).limit(USER_MEMORY_PROMPT_MAX_ITEMS),
+        db.select({ role: messages.role, content: messages.content }).from(messages).innerJoin(conversations, eq5(conversations.id, messages.conversationId)).where(eq5(conversations.userId, userId)).orderBy(desc3(messages.createdAt)).limit(12)
       ]);
       const reference = JSON.stringify({
         memories: memories.map((m) => m.text).join("\n").slice(0, USER_MEMORY_PROMPT_CHAR_BUDGET),
@@ -2023,9 +2245,9 @@ async function registerRoutes(app2) {
     },
     persistTurn: async (conversationId, turn, createdAt, messageId) => {
       if (messageId) {
-        await db.update(messages).set({ content: turn.text }).where(and3(
-          eq4(messages.id, messageId),
-          eq4(messages.conversationId, conversationId)
+        await db.update(messages).set({ content: turn.text }).where(and4(
+          eq5(messages.id, messageId),
+          eq5(messages.conversationId, conversationId)
         ));
         return messageId;
       }
@@ -2052,7 +2274,7 @@ async function registerRoutes(app2) {
         return res.status(400).json({ error: "Password must be at least 6 characters" });
       }
       const normalizedEmail = email.toLowerCase().trim();
-      const existing = await db.select().from(users).where(eq4(users.email, normalizedEmail)).limit(1);
+      const existing = await db.select().from(users).where(eq5(users.email, normalizedEmail)).limit(1);
       if (existing.length > 0) {
         return res.status(409).json({ error: "An account with this email already exists" });
       }
@@ -2060,7 +2282,7 @@ async function registerRoutes(app2) {
       let referrer = null;
       let referralCodeError = null;
       if (inboundReferralCode.length > 0) {
-        const [match] = await db.select({ id: users.id, email: users.email }).from(users).where(eq4(users.referralCode, inboundReferralCode)).limit(1);
+        const [match] = await db.select({ id: users.id, email: users.email }).from(users).where(eq5(users.referralCode, inboundReferralCode)).limit(1);
         if (!match) {
           referralCodeError = "That referral code isn't valid";
         } else if (match.email === normalizedEmail) {
@@ -2121,7 +2343,7 @@ async function registerRoutes(app2) {
       if (!email || !password) {
         return res.status(400).json({ error: "Email and password are required" });
       }
-      const [user] = await db.select().from(users).where(eq4(users.email, email.toLowerCase().trim())).limit(1);
+      const [user] = await db.select().from(users).where(eq5(users.email, email.toLowerCase().trim())).limit(1);
       if (!user || !user.password) {
         return res.status(401).json({ error: "Invalid email or password" });
       }
@@ -2186,15 +2408,15 @@ async function registerRoutes(app2) {
       const email = rawEmail.toLowerCase();
       let linked = false;
       let user;
-      const [byApple] = await db.select().from(users).where(eq4(users.appleUserId, appleSub)).limit(1);
+      const [byApple] = await db.select().from(users).where(eq5(users.appleUserId, appleSub)).limit(1);
       if (byApple) {
         user = byApple;
       } else {
         if (email) {
-          const [byEmail] = await db.select().from(users).where(eq4(users.email, email)).limit(1);
+          const [byEmail] = await db.select().from(users).where(eq5(users.email, email)).limit(1);
           if (byEmail) {
             const [updated] = await db.update(users).set({ appleUserId: appleSub }).where(
-              and3(eq4(users.id, byEmail.id), isNull2(users.appleUserId))
+              and4(eq5(users.id, byEmail.id), isNull3(users.appleUserId))
             ).returning();
             user = updated ?? byEmail;
             linked = true;
@@ -2231,7 +2453,7 @@ async function registerRoutes(app2) {
   });
   app2.get("/api/auth/me", requireAuth, async (req, res) => {
     try {
-      const [user] = await db.select().from(users).where(eq4(users.id, req.user.userId)).limit(1);
+      const [user] = await db.select().from(users).where(eq5(users.id, req.user.userId)).limit(1);
       if (!user) {
         return res.status(404).json({ error: "User not found" });
       }
@@ -2249,7 +2471,7 @@ async function registerRoutes(app2) {
     requireAuth,
     async (req, res) => {
       try {
-        const [user] = await db.select().from(users).where(eq4(users.id, req.user.userId)).limit(1);
+        const [user] = await db.select().from(users).where(eq5(users.id, req.user.userId)).limit(1);
         if (!user) {
           return res.status(404).json({ error: "User not found" });
         }
@@ -2321,13 +2543,13 @@ async function registerRoutes(app2) {
           updates.onboardingCompletedAt = /* @__PURE__ */ new Date();
         }
         if (Object.keys(updates).length === 0) {
-          const [current] = await db.select().from(users).where(eq4(users.id, req.user.userId)).limit(1);
+          const [current] = await db.select().from(users).where(eq5(users.id, req.user.userId)).limit(1);
           if (!current) {
             return res.status(404).json({ error: "User not found" });
           }
           return res.json({ preferences: serializePreferences(current) });
         }
-        const [updated] = await db.update(users).set(updates).where(eq4(users.id, req.user.userId)).returning();
+        const [updated] = await db.update(users).set(updates).where(eq5(users.id, req.user.userId)).returning();
         if (!updated) {
           return res.status(404).json({ error: "User not found" });
         }
@@ -2376,7 +2598,7 @@ async function registerRoutes(app2) {
         voicePreviewHits.set(userId, recent);
         let previewLanguage = DEFAULT_LANGUAGE;
         try {
-          const [userRow] = await db.select({ language: users.language }).from(users).where(eq4(users.id, userId)).limit(1);
+          const [userRow] = await db.select({ language: users.language }).from(users).where(eq5(users.id, userId)).limit(1);
           const stored = userRow?.language ?? null;
           if (stored && LANGUAGE_OPTIONS.includes(stored)) {
             previewLanguage = stored;
@@ -2413,7 +2635,7 @@ async function registerRoutes(app2) {
     try {
       const userId = req.user.userId;
       const [userRow, credit] = await Promise.all([
-        db.select({ isPremium: users.isPremium }).from(users).where(eq4(users.id, userId)).limit(1),
+        db.select({ isPremium: users.isPremium }).from(users).where(eq5(users.id, userId)).limit(1),
         getActiveReferralCredit(userId)
       ]);
       const isPremium = userRow[0]?.isPremium ?? false;
@@ -2483,7 +2705,7 @@ async function registerRoutes(app2) {
       }
       const rawDays = Number(req.query.days ?? 7);
       const days = Number.isFinite(rawDays) && rawDays > 0 ? Math.min(30, Math.floor(rawDays)) : 7;
-      const [historyUserRow] = await db.select({ isPremium: users.isPremium }).from(users).where(eq4(users.id, userId)).limit(1);
+      const [historyUserRow] = await db.select({ isPremium: users.isPremium }).from(users).where(eq5(users.id, userId)).limit(1);
       const historyIsPremium = historyUserRow?.isPremium ?? false;
       const unit = historyIsPremium ? "messages" : "tokens";
       const history = typeof timeZone === "string" ? await getCalendarUsageHistory(userId, days, unit, timeZone) : await getTokensUsedHistory(userId, days, unit);
@@ -2506,7 +2728,7 @@ async function registerRoutes(app2) {
       const rawLimit = Number(req.query.limit ?? 10);
       const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(50, Math.floor(rawLimit)) : 10;
       const fetchLimit = Math.max(limit * 5, 50);
-      const candidates = await db.select().from(conversations).where(eq4(conversations.userId, userId)).orderBy(desc3(conversations.createdAt)).limit(fetchLimit);
+      const candidates = await db.select().from(conversations).where(eq5(conversations.userId, userId)).orderBy(desc3(conversations.createdAt)).limit(fetchLimit);
       if (candidates.length === 0) {
         return res.json({ conversations: [] });
       }
@@ -2565,17 +2787,17 @@ async function registerRoutes(app2) {
           return res.status(400).json({ error: "Invalid conversation id" });
         }
         const [conversation] = await db.select().from(conversations).where(
-          and3(eq4(conversations.id, id), eq4(conversations.userId, userId))
+          and4(eq5(conversations.id, id), eq5(conversations.userId, userId))
         ).limit(1);
         if (!conversation) {
           return res.status(404).json({ error: "Conversation not found" });
         }
-        const conversationMessages = await db.select().from(messages).where(eq4(messages.conversationId, id)).orderBy(messages.createdAt);
+        const conversationMessages = await db.select().from(messages).where(eq5(messages.conversationId, id)).orderBy(messages.createdAt);
         let favoritedIds = /* @__PURE__ */ new Set();
         if (conversationMessages.length > 0) {
           const favRows = await db.select({ messageId: favorites.messageId }).from(favorites).where(
-            and3(
-              eq4(favorites.userId, userId),
+            and4(
+              eq5(favorites.userId, userId),
               inArray(
                 favorites.messageId,
                 conversationMessages.map((m) => m.id)
@@ -2619,12 +2841,12 @@ async function registerRoutes(app2) {
           return res.status(400).json({ error: "Invalid conversation id" });
         }
         const [conversation] = await db.select().from(conversations).where(
-          and3(eq4(conversations.id, id), eq4(conversations.userId, userId))
+          and4(eq5(conversations.id, id), eq5(conversations.userId, userId))
         ).limit(1);
         if (!conversation) {
           return res.status(404).json({ error: "Conversation not found" });
         }
-        await db.delete(conversations).where(eq4(conversations.id, id));
+        await db.delete(conversations).where(eq5(conversations.id, id));
         res.json({ success: true, id });
       } catch (error) {
         console.error("Conversation delete error:", error);
@@ -2643,14 +2865,14 @@ async function registerRoutes(app2) {
           return res.status(400).json({ error: "Invalid conversation id" });
         }
         const [conversation] = await db.select().from(conversations).where(
-          and3(eq4(conversations.id, id), eq4(conversations.userId, userId))
+          and4(eq5(conversations.id, id), eq5(conversations.userId, userId))
         ).limit(1);
         if (!conversation) {
           return res.status(404).json({ error: "Conversation not found" });
         }
         let reflectionLanguage = DEFAULT_LANGUAGE;
         try {
-          const [userRow] = await db.select({ language: users.language }).from(users).where(eq4(users.id, userId)).limit(1);
+          const [userRow] = await db.select({ language: users.language }).from(users).where(eq5(users.id, userId)).limit(1);
           const stored = userRow?.language ?? null;
           if (stored && LANGUAGE_OPTIONS.includes(stored)) {
             reflectionLanguage = stored;
@@ -2703,12 +2925,12 @@ async function registerRoutes(app2) {
           });
         }
         const [conversation] = await db.select().from(conversations).where(
-          and3(eq4(conversations.id, id), eq4(conversations.userId, userId))
+          and4(eq5(conversations.id, id), eq5(conversations.userId, userId))
         ).limit(1);
         if (!conversation) {
           return res.status(404).json({ error: "Conversation not found" });
         }
-        const [updated] = await db.update(conversations).set({ title }).where(eq4(conversations.id, id)).returning();
+        const [updated] = await db.update(conversations).set({ title }).where(eq5(conversations.id, id)).returning();
         res.json({
           conversation: {
             id: updated.id,
@@ -2732,9 +2954,9 @@ async function registerRoutes(app2) {
       crisisSupport: messages.crisisSupport
     }).from(messages).innerJoin(
       conversations,
-      eq4(conversations.id, messages.conversationId)
+      eq5(conversations.id, messages.conversationId)
     ).where(
-      and3(eq4(messages.id, messageId), eq4(conversations.userId, userId))
+      and4(eq5(messages.id, messageId), eq5(conversations.userId, userId))
     ).limit(1);
     return row ?? null;
   }
@@ -2780,9 +3002,9 @@ async function registerRoutes(app2) {
           return res.status(404).json({ error: "Message not found" });
         }
         await db.delete(favorites).where(
-          and3(
-            eq4(favorites.userId, userId),
-            eq4(favorites.messageId, messageId)
+          and4(
+            eq5(favorites.userId, userId),
+            eq5(favorites.messageId, messageId)
           )
         );
         res.json({ success: true, messageId, isFavorite: false });
@@ -2810,10 +3032,10 @@ async function registerRoutes(app2) {
           conversationId: conversations.id,
           conversationTitle: conversations.title,
           conversationCreatedAt: conversations.createdAt
-        }).from(favorites).innerJoin(messages, eq4(messages.id, favorites.messageId)).innerJoin(
+        }).from(favorites).innerJoin(messages, eq5(messages.id, favorites.messageId)).innerJoin(
           conversations,
-          eq4(conversations.id, messages.conversationId)
-        ).where(eq4(favorites.userId, userId)).orderBy(desc3(favorites.createdAt)).limit(limit);
+          eq5(conversations.id, messages.conversationId)
+        ).where(eq5(favorites.userId, userId)).orderBy(desc3(favorites.createdAt)).limit(limit);
         res.json({
           favorites: rows.map((r) => ({
             id: r.favoriteId,
@@ -2852,15 +3074,15 @@ async function registerRoutes(app2) {
           sourceConversationCreatedAt: conversations.createdAt
         }).from(userMemories).leftJoin(
           conversations,
-          and3(
-            eq4(conversations.id, userMemories.sourceConversationId),
+          and4(
+            eq5(conversations.id, userMemories.sourceConversationId),
             // Defense-in-depth: even though memories only ever reference
             // the owner's conversations today, constraining the join on
             // userId ensures we can never leak another user's title or
             // createdAt if that invariant ever slipped.
-            eq4(conversations.userId, userId)
+            eq5(conversations.userId, userId)
           )
-        ).where(eq4(userMemories.userId, userId)).orderBy(desc3(userMemories.createdAt), desc3(userMemories.id)).limit(USER_MEMORY_MAX_PER_USER);
+        ).where(eq5(userMemories.userId, userId)).orderBy(desc3(userMemories.createdAt), desc3(userMemories.id)).limit(USER_MEMORY_MAX_PER_USER);
         res.json({
           memories: rows.map((r) => ({
             id: r.id,
@@ -2891,9 +3113,9 @@ async function registerRoutes(app2) {
           return res.status(400).json({ error: "Invalid memory id" });
         }
         const removed = await db.delete(userMemories).where(
-          and3(
-            eq4(userMemories.id, parsed),
-            eq4(userMemories.userId, userId)
+          and4(
+            eq5(userMemories.id, parsed),
+            eq5(userMemories.userId, userId)
           )
         ).returning({ id: userMemories.id });
         if (removed.length === 0) {
@@ -2925,9 +3147,9 @@ async function registerRoutes(app2) {
           return res.status(400).json({ error: "Memory text cannot be empty" });
         }
         const [updated] = await db.update(userMemories).set({ text: cleaned }).where(
-          and3(
-            eq4(userMemories.id, parsed),
-            eq4(userMemories.userId, userId)
+          and4(
+            eq5(userMemories.id, parsed),
+            eq5(userMemories.userId, userId)
           )
         ).returning({
           id: userMemories.id,
@@ -2951,7 +3173,7 @@ async function registerRoutes(app2) {
     async (req, res) => {
       try {
         const userId = req.user.userId;
-        const removed = await db.delete(userMemories).where(eq4(userMemories.userId, userId)).returning({ id: userMemories.id });
+        const removed = await db.delete(userMemories).where(eq5(userMemories.userId, userId)).returning({ id: userMemories.id });
         res.json({ ok: true, removed: removed.length });
       } catch (error) {
         console.error("Clear memories error:", error);
@@ -2987,9 +3209,9 @@ async function registerRoutes(app2) {
             return res.status(400).json({ error: "Invalid conversationId" });
           }
           const [owned] = await db.select({ id: conversations.id }).from(conversations).where(
-            and3(
-              eq4(conversations.id, parsed),
-              eq4(conversations.userId, userId)
+            and4(
+              eq5(conversations.id, parsed),
+              eq5(conversations.userId, userId)
             )
           ).limit(1);
           if (!owned) {
@@ -3034,9 +3256,9 @@ async function registerRoutes(app2) {
           conversationId: moodEntries.conversationId,
           createdAt: moodEntries.createdAt
         }).from(moodEntries).where(
-          and3(
-            eq4(moodEntries.userId, userId),
-            gte2(moodEntries.createdAt, cutoff)
+          and4(
+            eq5(moodEntries.userId, userId),
+            gte3(moodEntries.createdAt, cutoff)
           )
         ).orderBy(desc3(moodEntries.createdAt));
         res.json({ days, entries: rows });
@@ -3075,18 +3297,18 @@ async function registerRoutes(app2) {
           reflectionSummary: conversations.reflectionSummary,
           reflectionTakeaway: conversations.reflectionTakeaway
         }).from(conversations).where(
-          and3(
-            eq4(conversations.userId, userId),
-            gte2(conversations.createdAt, weekStart),
+          and4(
+            eq5(conversations.userId, userId),
+            gte3(conversations.createdAt, weekStart),
             lt2(conversations.createdAt, weekEnd)
           )
         ).orderBy(desc3(conversations.createdAt));
         const weekMoods = await db.select({
           score: moodEntries.score
         }).from(moodEntries).where(
-          and3(
-            eq4(moodEntries.userId, userId),
-            gte2(moodEntries.createdAt, weekStart),
+          and4(
+            eq5(moodEntries.userId, userId),
+            gte3(moodEntries.createdAt, weekStart),
             lt2(moodEntries.createdAt, weekEnd)
           )
         );
@@ -3223,9 +3445,9 @@ async function registerRoutes(app2) {
           "getting"
         ]);
         const weekMemories = await db.select({ text: userMemories.text }).from(userMemories).where(
-          and3(
-            eq4(userMemories.userId, userId),
-            gte2(userMemories.createdAt, weekStart),
+          and4(
+            eq5(userMemories.userId, userId),
+            gte3(userMemories.createdAt, weekStart),
             lt2(userMemories.createdAt, weekEnd)
           )
         );
@@ -3240,7 +3462,7 @@ async function registerRoutes(app2) {
         }
         let userLanguage = DEFAULT_LANGUAGE;
         try {
-          const [userRow] = await db.select({ language: users.language }).from(users).where(eq4(users.id, userId)).limit(1);
+          const [userRow] = await db.select({ language: users.language }).from(users).where(eq5(users.id, userId)).limit(1);
           const stored = userRow?.language ?? null;
           if (stored && LANGUAGE_OPTIONS.includes(stored)) {
             userLanguage = stored;
@@ -3280,10 +3502,10 @@ async function registerRoutes(app2) {
             content: messages.content,
             createdAt: messages.createdAt,
             conversationId: messages.conversationId
-          }).from(messages).innerJoin(favorites, eq4(favorites.messageId, messages.id)).where(
-            and3(
-              eq4(favorites.userId, userId),
-              eq4(messages.role, "assistant"),
+          }).from(messages).innerJoin(favorites, eq5(favorites.messageId, messages.id)).where(
+            and4(
+              eq5(favorites.userId, userId),
+              eq5(messages.role, "assistant"),
               inArray(messages.conversationId, weekConvIds)
             )
           ).orderBy(desc3(favorites.createdAt)).limit(1);
@@ -3296,8 +3518,8 @@ async function registerRoutes(app2) {
               createdAt: messages.createdAt,
               conversationId: messages.conversationId
             }).from(messages).where(
-              and3(
-                eq4(messages.role, "assistant"),
+              and4(
+                eq5(messages.role, "assistant"),
                 inArray(messages.conversationId, weekConvIds)
               )
             ).orderBy(desc3(messages.createdAt)).limit(1);
@@ -3349,7 +3571,7 @@ async function registerRoutes(app2) {
           });
         }
         exportLastRunAt.set(userId, now);
-        const [user] = await db.select().from(users).where(eq4(users.id, userId)).limit(1);
+        const [user] = await db.select().from(users).where(eq5(users.id, userId)).limit(1);
         if (!user) {
           exportLastRunAt.delete(userId);
           return res.status(404).json({ error: "User not found" });
@@ -3362,7 +3584,7 @@ async function registerRoutes(app2) {
           tokenUsageRows,
           memoryRows
         ] = await Promise.all([
-          db.select().from(conversations).where(eq4(conversations.userId, userId)).orderBy(desc3(conversations.createdAt)),
+          db.select().from(conversations).where(eq5(conversations.userId, userId)).orderBy(desc3(conversations.createdAt)),
           db.select({
             id: messages.id,
             conversationId: messages.conversationId,
@@ -3371,16 +3593,16 @@ async function registerRoutes(app2) {
             createdAt: messages.createdAt
           }).from(messages).innerJoin(
             conversations,
-            eq4(conversations.id, messages.conversationId)
-          ).where(eq4(conversations.userId, userId)).orderBy(desc3(messages.createdAt)),
+            eq5(conversations.id, messages.conversationId)
+          ).where(eq5(conversations.userId, userId)).orderBy(desc3(messages.createdAt)),
           db.select({
             id: favorites.id,
             messageId: favorites.messageId,
             createdAt: favorites.createdAt
-          }).from(favorites).where(eq4(favorites.userId, userId)).orderBy(desc3(favorites.createdAt)),
-          db.select().from(moodEntries).where(eq4(moodEntries.userId, userId)).orderBy(desc3(moodEntries.createdAt)),
-          db.select().from(tokenUsage).where(eq4(tokenUsage.userId, userId)).orderBy(desc3(tokenUsage.periodStart)),
-          db.select().from(userMemories).where(eq4(userMemories.userId, userId)).orderBy(desc3(userMemories.createdAt), desc3(userMemories.id))
+          }).from(favorites).where(eq5(favorites.userId, userId)).orderBy(desc3(favorites.createdAt)),
+          db.select().from(moodEntries).where(eq5(moodEntries.userId, userId)).orderBy(desc3(moodEntries.createdAt)),
+          db.select().from(tokenUsage).where(eq5(tokenUsage.userId, userId)).orderBy(desc3(tokenUsage.periodStart)),
+          db.select().from(userMemories).where(eq5(userMemories.userId, userId)).orderBy(desc3(userMemories.createdAt), desc3(userMemories.id))
         ]);
         const generatedAt = (/* @__PURE__ */ new Date()).toISOString();
         const account = {
@@ -3543,7 +3765,7 @@ async function registerRoutes(app2) {
           return res.status(400).json({ error: "Invalid conversationId" });
         }
         const [owned] = await db.select().from(conversations).where(
-          and3(eq4(conversations.id, parsed), eq4(conversations.userId, userId))
+          and4(eq5(conversations.id, parsed), eq5(conversations.userId, userId))
         ).limit(1);
         if (!owned) {
           return res.status(404).json({ error: "Conversation not found" });
@@ -3552,7 +3774,7 @@ async function registerRoutes(app2) {
         targetConversationTitle = owned.title;
       }
       const [userRow, activeCredit] = await Promise.all([
-        db.select({ isPremium: users.isPremium }).from(users).where(eq4(users.id, userId)).limit(1),
+        db.select({ isPremium: users.isPremium }).from(users).where(eq5(users.id, userId)).limit(1),
         getActiveReferralCredit(userId)
       ]);
       const isPremium = userRow[0]?.isPremium ?? false;
@@ -3622,7 +3844,7 @@ async function registerRoutes(app2) {
         }
       }
       let conversationId;
-      const recentConversations = await db.select().from(conversations).where(eq4(conversations.userId, userId)).orderBy(desc3(conversations.createdAt)).limit(6);
+      const recentConversations = await db.select().from(conversations).where(eq5(conversations.userId, userId)).orderBy(desc3(conversations.createdAt)).limit(6);
       if (targetConversationId !== null) {
         conversationId = targetConversationId;
       } else if (recentConversations.length > 0) {
@@ -3637,22 +3859,22 @@ async function registerRoutes(app2) {
       const activeConversationTitle = targetConversationId !== null ? targetConversationTitle : recentConversations[0]?.title ?? null;
       if (activeConversationTitle === LEGACY_DEFAULT_CONVERSATION_TITLE) {
         const [firstUserMessage] = await db.select().from(messages).where(
-          and3(
-            eq4(messages.conversationId, conversationId),
-            eq4(messages.role, "user")
+          and4(
+            eq5(messages.conversationId, conversationId),
+            eq5(messages.role, "user")
           )
         ).orderBy(messages.createdAt).limit(1);
         const seedText = firstUserMessage?.content ?? userTranscript;
         const newTitle = generateConversationTitle(seedText);
         if (newTitle !== LEGACY_DEFAULT_CONVERSATION_TITLE) {
-          await db.update(conversations).set({ title: newTitle }).where(eq4(conversations.id, conversationId));
+          await db.update(conversations).set({ title: newTitle }).where(eq5(conversations.id, conversationId));
         }
       }
       const crisisSupportPromise = detectCrisisSignal(userTranscript).catch(
         () => false
       );
       await db.insert(messages).values({ conversationId, role: "user", content: userTranscript });
-      const currentMessages = await db.select().from(messages).where(eq4(messages.conversationId, conversationId)).orderBy(messages.createdAt);
+      const currentMessages = await db.select().from(messages).where(eq5(messages.conversationId, conversationId)).orderBy(messages.createdAt);
       const isFirstExchange = currentMessages.length === 1;
       let pastContext = "";
       const olderConvIds = recentConversations.map((c) => c.id).filter((id) => id !== conversationId);
@@ -3683,7 +3905,7 @@ ${pastMessages.join("\n---\n")}`;
       let selectedVoice = DEFAULT_VOICE;
       let userLanguage = DEFAULT_LANGUAGE;
       try {
-        const [userRow2] = await db.select().from(users).where(eq4(users.id, userId)).limit(1);
+        const [userRow2] = await db.select().from(users).where(eq5(users.id, userId)).limit(1);
         if (userRow2) {
           const prefs = serializePreferences(userRow2);
           personalizationBlock = buildPersonalizationBlock(prefs);
@@ -3702,7 +3924,7 @@ ${pastMessages.join("\n---\n")}`;
           id: userMemories.id,
           text: userMemories.text,
           embedding: userMemories.embedding
-        }).from(userMemories).where(eq4(userMemories.userId, userId)).orderBy(desc3(userMemories.createdAt), desc3(userMemories.id));
+        }).from(userMemories).where(eq5(userMemories.userId, userId)).orderBy(desc3(userMemories.createdAt), desc3(userMemories.id));
         let memoryRows = allMemoryRows;
         const queryEmbedding = allMemoryRows.some((r) => Array.isArray(r.embedding)) && userTranscript ? await embedTextWithTimeout(userTranscript) : null;
         if (queryEmbedding) {
@@ -3765,7 +3987,7 @@ PRE-SESSION MOOD CHECK-IN: The user just rated their current mood as "${preSessi
       });
       const assistantTranscript = response.choices[0]?.message?.content || "";
       let audioData = "";
-      if (assistantTranscript) {
+      if (assistantTranscript && req.body.textOnly !== true) {
         try {
           const speech = await openai.audio.speech.create({
             model: "gpt-4o-mini-tts",
@@ -3778,7 +4000,7 @@ PRE-SESSION MOOD CHECK-IN: The user just rated their current mood as "${preSessi
           console.error("TTS synthesis failed, returning text-only response:", ttsError);
         }
       }
-      const ttsTokensEstimate = Math.ceil(assistantTranscript.length / 4);
+      const ttsTokensEstimate = req.body.textOnly === true ? 0 : Math.ceil(assistantTranscript.length / 4);
       const totalTokens = (response.usage?.total_tokens || 0) + ttsTokensEstimate;
       if (!unlimitedMode) {
         if (premiumMode) {
@@ -3836,9 +4058,9 @@ PRE-SESSION MOOD CHECK-IN: The user just rated their current mood as "${preSessi
             );
             if (!smartTitle) return;
             await db.update(conversations).set({ title: smartTitle }).where(
-              and3(
-                eq4(conversations.id, conversationIdForTitle),
-                eq4(conversations.title, expectedTitleAtRequestTime)
+              and4(
+                eq5(conversations.id, conversationIdForTitle),
+                eq5(conversations.title, expectedTitleAtRequestTime)
               )
             );
           } catch (err) {
@@ -3894,7 +4116,7 @@ PRE-SESSION MOOD CHECK-IN: The user just rated their current mood as "${preSessi
       if (ACTIVE_EVENTS.has(event.type)) isPremium = true;
       else if (LAPSED_EVENTS.has(event.type)) isPremium = false;
       if (isPremium !== null) {
-        await db.update(users).set({ isPremium }).where(eq4(users.id, appUserId));
+        await db.update(users).set({ isPremium }).where(eq5(users.id, appUserId));
         console.log(`[RC webhook] user=${appUserId} isPremium=${isPremium} event=${event.type}`);
       }
       res.status(200).json({ ok: true });
