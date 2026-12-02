@@ -3,11 +3,11 @@ name: Live voice experiment
 description: Scope and validation rules for the native conversational voice trial.
 ---
 
-Realtime voice is included in the existing Unlimited subscription on native iOS and Android. Keep standard text-plus-speech voice available; do not create a new subscription tier.
+Realtime should be the default and only voice experience in production, with a small free daily allowance and more access in the existing Unlimited subscription. Do not create a new subscription tier or offer the old standard voice as a separate option or quota fallback.
 
-**Why:** After testing realtime successfully, the user explicitly chose to roll it out in the existing Unlimited subscription rather than introduce a higher-priced plan. Realtime uses a different speech model and can cost more.
+**Why:** After choosing the existing Unlimited plan, the user requested a little free access each day and clarified that realtime "should be the default and only."
 
-**How to apply:** Check the server-side subscription before starting paid calls; never trust a client entitlement claim. Keep provider credentials on the backend, retain Solence's identity and crisis boundaries, and preserve bounded call duration and rate limits. This product decision is not permission to publish or submit builds automatically.
+**How to apply:** Enforce daily free usage and subscription access on the server; never trust client entitlement or usage claims. Keep provider credentials on the backend, retain Solence's identity and crisis boundaries, and preserve bounded call duration and rate limits. When free usage runs out, show the limit and upgrade option instead of switching voice models. This product decision is not permission to publish or submit builds automatically.
 
 Successful ephemeral credential creation does not establish access to the requested realtime model.
 
