@@ -2378,6 +2378,21 @@ async function registerRoutes(app2) {
       res.status(500).json({ error: "Failed to sign in" });
     }
   });
+  app2.delete("/api/account", requireAuth, async (req, res) => {
+    const { userId } = req.user;
+    try {
+      await db.transaction(async (tx) => {
+        for (const table of [favorites, moodEntries, userMemories, tokenUsage, referralCredits, conversations]) {
+          await tx.delete(table).where(eq5(table.userId, userId));
+        }
+        await tx.delete(users).where(eq5(users.id, userId));
+      });
+      res.status(204).end();
+    } catch (error) {
+      console.error("Account deletion error:", error);
+      res.status(500).json({ error: "Failed to delete account" });
+    }
+  });
   app2.post("/api/auth/apple", async (req, res) => {
     try {
       const { identityToken } = req.body ?? {};
