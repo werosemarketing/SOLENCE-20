@@ -337,6 +337,13 @@
     "defaultCancel": "Cancelar"
   },
   "profile": {
+    "deleteAccount": {
+      "button": "Eliminar cuenta",
+      "title": "¿Eliminar tu cuenta?",
+      "message": "Esto elimina de forma permanente tu cuenta, tus conversaciones y tus recuerdos. No se puede deshacer. No cancela una suscripción: cancélala en los ajustes de App Store o Google Play.",
+      "confirm": "Eliminar",
+      "failed": "No pudimos eliminar tu cuenta. Inténtalo de nuevo."
+    },
     "header": "Perfil",
     "signOut": "Cerrar sesión",
     "signOutConfirm": {

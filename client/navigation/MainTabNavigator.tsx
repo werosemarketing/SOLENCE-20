@@ -82,14 +82,15 @@ export default function MainTabNavigator({
       </Tab.Screen>
       <Tab.Screen
         name="ProfileTab"
-        component={ProfileStackNavigator}
         options={{
           title: t("profile.header"),
           tabBarIcon: ({ color, size }) => (
             <Feather name="user" size={size} color={color} />
           ),
         }}
-      />
+      >
+        {() => <ProfileStackNavigator onSignOut={onSignOut} />}
+      </Tab.Screen>
     </Tab.Navigator>
   );
 }

@@ -364,7 +364,14 @@ function formatRelativeTime(
   return d.toLocaleDateString(locale, { month: "short", day: "numeric" });
 }
 
-export default function ProfileScreen() {
+export default function ProfileScreen({
+  onSignOut,
+}: {
+  onSignOut?: () => void;
+}) {
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteAccountFailed, setDeleteAccountFailed] = useState(false);
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
   const tabBarHeight = useBottomTabBarHeight();
@@ -4435,6 +4442,52 @@ export default function ProfileScreen() {
         quote={shareQuoteMoment?.message.content ?? null}
         onClose={handleCloseShareSavedMoment}
         testID="profile-saved-moment-share-quote"
+      />
+
+      <Pressable
+        onPress={() => {
+          setDeleteAccountFailed(false);
+          setShowDeleteAccount(true);
+        }}
+        style={{ alignSelf: "center", padding: 16 }}
+        accessibilityRole="button"
+        testID="button-delete-account"
+      >
+        <ThemedText type="small" style={{ color: "#D9534F" }}>
+          {t("profile.deleteAccount.button")}
+        </ThemedText>
+      </Pressable>
+
+      <ConfirmDialog
+        visible={showDeleteAccount}
+        title={t("profile.deleteAccount.title")}
+        message={t(
+          deleteAccountFailed
+            ? "profile.deleteAccount.failed"
+            : "profile.deleteAccount.message",
+        )}
+        confirmLabel={t("profile.deleteAccount.confirm")}
+        destructive
+        loading={deletingAccount}
+        onConfirm={async () => {
+          setDeletingAccount(true);
+          try {
+            const token = await AsyncStorage.getItem(STORAGE_KEY_AUTH_TOKEN);
+            const res = await fetch(`${getApiUrl()}/api/account`, {
+              method: "DELETE",
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            if (!res.ok) throw new Error(String(res.status));
+            setShowDeleteAccount(false);
+            onSignOut?.();
+          } catch {
+            setDeleteAccountFailed(true);
+          } finally {
+            setDeletingAccount(false);
+          }
+        }}
+        onCancel={() => setShowDeleteAccount(false)}
+        testID="profile-delete-account-confirm"
       />
 
       <TimePickerModal

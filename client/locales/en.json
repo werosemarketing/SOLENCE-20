@@ -337,6 +337,13 @@
     "defaultCancel": "Cancel"
   },
   "profile": {
+    "deleteAccount": {
+      "button": "Delete account",
+      "title": "Delete your account?",
+      "message": "This permanently deletes your account, conversations and memories. It cannot be undone. It does not cancel a subscription: cancel that in your App Store or Google Play settings.",
+      "confirm": "Delete",
+      "failed": "We couldn't delete your account. Please try again."
+    },
     "header": "Profile",
     "signOut": "Sign Out",
     "signOutConfirm": {

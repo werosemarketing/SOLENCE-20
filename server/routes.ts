@@ -15,6 +15,7 @@ import {
   moodEntries,
   tokenUsage,
   userMemories,
+  referralCredits,
   USER_MEMORY_TEXT_MAX_LEN,
   USER_MEMORY_MAX_PER_USER,
   USER_MEMORY_PROMPT_MAX_ITEMS,
@@ -1467,6 +1468,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Login error:", error);
       res.status(500).json({ error: "Failed to sign in" });
+    }
+  });
+
+  app.delete("/api/account", requireAuth, async (req: Request, res: Response) => {
+    const { userId } = req.user!;
+    try {
+      // Messages cascade from conversations; live voice rows cascade from users.
+      // shortcut: JWTs are not revoked, so a second signed-in device keeps a working token until it expires; add a user-exists check to requireAuth if that matters.
+      await db.transaction(async (tx) => {
+        for (const table of [favorites, moodEntries, userMemories, tokenUsage, referralCredits, conversations]) {
+          await tx.delete(table).where(eq(table.userId, userId));
+        }
+        await tx.delete(users).where(eq(users.id, userId));
+      });
+      res.status(204).end();
+    } catch (error) {
+      console.error("Account deletion error:", error);
+      res.status(500).json({ error: "Failed to delete account" });
     }
   });
 

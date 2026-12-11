@@ -11,7 +11,11 @@ export type ProfileStackParamList = {
 
 const Stack = createNativeStackNavigator<ProfileStackParamList>();
 
-export default function ProfileStackNavigator() {
+export default function ProfileStackNavigator({
+  onSignOut,
+}: {
+  onSignOut?: () => void;
+}) {
   const screenOptions = useScreenOptions();
   const { t } = useTranslation();
 
@@ -19,11 +23,12 @@ export default function ProfileStackNavigator() {
     <Stack.Navigator screenOptions={screenOptions}>
       <Stack.Screen
         name="Profile"
-        component={ProfileScreen}
         options={{
           title: t("profile.header"),
         }}
-      />
+      >
+        {() => <ProfileScreen onSignOut={onSignOut} />}
+      </Stack.Screen>
     </Stack.Navigator>
   );
 }
