@@ -49,6 +49,7 @@ import {
 } from "@/lib/app-lock";
 import { useTheme } from "@/hooks/useTheme";
 import { AI_CHAT_ENABLED } from "@/constants/features";
+import { deleteLocalRecordings } from "@/lib/recordings";
 import {
   TEXT_SCALE_OPTIONS,
   useTextScale,
@@ -4497,6 +4498,7 @@ export default function ProfileScreen({
               headers: { Authorization: `Bearer ${token}` },
             });
             if (!res.ok) throw new Error(String(res.status));
+            await deleteLocalRecordings().catch(() => {});
             setShowDeleteAccount(false);
             onSignOut?.();
           } catch {

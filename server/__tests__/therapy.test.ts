@@ -5,9 +5,10 @@ import express from "express";
 import type { AddressInfo } from "node:net";
 import { eq } from "drizzle-orm";
 import { db } from "../db";
-import { actionItems, therapySessions, users } from "../../shared/schema";
+import { actionItems, audioChunks, therapySessions, users } from "../../shared/schema";
 import { registerTherapyRoutes } from "../therapy";
 import { parseAnalysis } from "../therapy-ai";
+import { isSupportedMedia } from "../therapy-audio";
 
 const source = "My therapist said, \"Try a short walk before work.\" I agreed to write down three worries.";
 const raw = JSON.stringify({
@@ -105,4 +106,62 @@ test("sessions are private, searchable, editable and deletable", async (t) => {
   assert.equal((await call("DELETE", path)).status, 204);
   assert.equal((await db.select().from(therapySessions).where(eq(therapySessions.userId, owner))).length, 0);
   assert.equal((await db.select().from(actionItems).where(eq(actionItems.userId, owner))).length, 0);
+});
+
+test("uploaded audio is private, transcribed once, then deleted", async (t) => {
+  const app = express();
+  app.use(express.json());
+  let fail = true;
+  let received = "";
+  registerTherapyRoutes(app, {
+    requireAuth: (req, _res, next) => {
+      req.user = { userId: req.headers.authorization!, email: "t@example.invalid" };
+      next();
+    },
+    transcribe: async (parts) => {
+      if (fail) throw new Error("provider down");
+      received = parts.map(String).join("|");
+      return "Speaker A: How was your week at work?";
+    },
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  const owner = randomUUID();
+  await db.insert(users).values({ id: owner, email: `therapy-${owner}@example.invalid` });
+  t.after(async () => {
+    server.close();
+    await db.delete(users).where(eq(users.id, owner));
+  });
+  const call = async (method: string, path: string, body?: unknown, user = owner) => {
+    const raw = typeof body === "string";
+    const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/therapy${path}`, {
+      method,
+      headers: { Authorization: user, "Content-Type": raw ? "application/octet-stream" : "application/json" },
+      body: raw ? body : body ? JSON.stringify(body) : undefined,
+    });
+    return { status: res.status, data: res.status === 204 ? null : await res.json() };
+  };
+  const input = { sessionDate: "2026-12-01", inputType: "recording" };
+  assert.equal((await call("POST", "/recordings", input)).status, 400, "consent is required");
+  const created = await call("POST", "/recordings", { ...input, consent: true });
+  assert.equal(created.data.status, "uploading");
+  const path = `/sessions/${created.data.id}`;
+  assert.equal((await call("PUT", `${path}/audio/0/0`, "ab", randomUUID())).status, 404);
+  assert.equal((await call("POST", `${path}/analyze`)).status, 400);
+  for (const [url, data] of [["0/1", "cd"], ["0/0", "ab"], ["1/0", "ef"], ["1/0", "gh"]]) {
+    assert.equal((await call("PUT", `${path}/audio/${url}`, data)).status, 204);
+  }
+  assert.equal((await call("POST", `${path}/transcribe`, { parts: [3, 1] })).status, 400);
+  assert.equal((await call("POST", `${path}/transcribe`, { parts: [2, 1] })).data.status, "failed");
+  fail = false;
+  const done = (await call("POST", `${path}/transcribe`)).data;
+  assert.equal(done.status, "transcribed");
+  assert.equal(received, "abcd|gh");
+  assert.equal((await db.select().from(audioChunks).where(eq(audioChunks.sessionId, created.data.id))).length, 0);
+  assert.equal((await call("PUT", `${path}/audio/0/0`, "ab")).status, 400);
+});
+
+test("playlists and unknown files are not handed to ffmpeg", () => {
+  assert.equal(isSupportedMedia(Buffer.from("#EXTM3U\n#EXT-X-VERSION:3\n")), false);
+  assert.equal(isSupportedMedia(Buffer.from("\0\0\0\x18ftypM4A \0\0\0\0", "latin1")), true);
 });

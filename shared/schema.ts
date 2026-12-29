@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, serial, integer, timestamp, index, uniqueIndex, boolean, jsonb, doublePrecision } from "drizzle-orm/pg-core";
+import { pgTable, customType, text, varchar, serial, integer, timestamp, index, uniqueIndex, boolean, jsonb, doublePrecision } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -408,6 +408,7 @@ export const therapySessions = pgTable("therapy_sessions", {
   inputType: text("input_type").notNull(),
   sourceText: text("source_text").notNull(),
   status: text("status").notNull().default("processing"),
+  consentAt: timestamp("consent_at", { withTimezone: true }),
   report: jsonb("report").$type<import("./therapy").SessionReport>(),
   processingStartedAt: timestamp("processing_started_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -437,3 +438,14 @@ export const therapyGoals = pgTable("therapy_goals", {
   text: text("text").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => ({ userIdx: index("therapy_goals_user_idx").on(table.userId) }));
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+
+// Uploaded audio is held only until it has been transcribed.
+export const audioChunks = pgTable("audio_chunks", {
+  sessionId: integer("session_id").notNull().references(() => therapySessions.id, { onDelete: "cascade" }),
+  part: integer("part").notNull(),
+  seq: integer("seq").notNull(),
+  data: bytea("data").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({ pk: uniqueIndex("audio_chunks_part_seq_unique").on(table.sessionId, table.part, table.seq) }));

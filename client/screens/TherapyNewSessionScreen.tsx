@@ -66,6 +66,9 @@ export default function TherapyNewSessionScreen({ navigation }: Props) {
       }}
       testID="screen-therapy-new"
     >
+      <Button secondary label={t("therapy.recordSession")} onPress={() => navigation.replace("TherapyCapture", { mode: "record" })} testID="new-record" />
+      <Button secondary label={t("therapy.importSession")} onPress={() => navigation.replace("TherapyCapture", { mode: "import" })} testID="new-import" />
+      <Text style={[styles.disclosure, { color: theme.textMuted }]}>{t("therapy.orType")}</Text>
       <Field label={t("therapy.titleOptional")} value={title} onChangeText={setTitle} maxLength={120} />
       <Field label={t("therapy.date")} value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" maxLength={10} />
       <Field label={t("therapy.duration")} value={minutes} onChangeText={setMinutes} keyboardType="number-pad" maxLength={3} />

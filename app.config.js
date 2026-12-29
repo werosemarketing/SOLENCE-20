@@ -17,7 +17,7 @@ module.exports = {
       usesAppleSignIn: true,
       infoPlist: {
         NSMicrophoneUsageDescription:
-          "Solence needs microphone access to hear your voice and provide thoughtful responses.",
+          "Solence needs microphone access to record the sessions you choose to record.",
         ITSAppUsesNonExemptEncryption: false,
       },
     },
@@ -62,18 +62,20 @@ module.exports = {
         "expo-audio",
         {
           microphonePermission:
-            "Solence needs microphone access to hear your voice and provide thoughtful responses.",
+            "Solence needs microphone access to record the sessions you choose to record.",
           enableBackgroundPlayback: false,
+          enableBackgroundRecording: true,
         },
       ],
       "expo-localization",
+      "expo-document-picker",
       "@react-native-community/datetimepicker",
       "expo-font",
       "expo-image",
       "expo-secure-store",
       "expo-sharing",
       ["@config-plugins/react-native-webrtc", {
-        microphonePermission: "Solence needs microphone access for live voice conversations.",
+        microphonePermission: "Solence needs microphone access to record the sessions you choose to record.",
       }],
     ],
     experiments: {

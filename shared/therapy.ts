@@ -1,6 +1,9 @@
 import { z } from "zod";
 
-export const MAX_SOURCE_CHARS = 100_000;
+export const MAX_SOURCE_CHARS = 300_000;
+export const CHUNK_BYTES = 2 * 1024 * 1024;
+export const MAX_AUDIO_BYTES = 200 * 1024 * 1024;
+export const MAX_PARTS = 200;
 const line = z.string().trim().min(1).max(2000);
 const lines = z.array(line).max(40);
 
@@ -35,14 +38,25 @@ export const newSessionSchema = z.object({
   inputType: z.enum(["notes", "transcript"]),
   sourceText,
 });
+export const newRecordingSchema = z.object({
+  title: title.default(""),
+  sessionDate,
+  durationMinutes: durationMinutes.default(null),
+  inputType: z.enum(["recording", "import"]),
+  consent: z.literal(true),
+});
 export const updateSessionSchema = z
-  .object({ title, sessionDate, durationMinutes, sourceText, report: reportSchema })
+  .object({
+    title, sessionDate, durationMinutes, report: reportSchema,
+    sourceText: z.string().trim().min(1).max(MAX_SOURCE_CHARS),
+  })
   .partial()
   .strict();
 export const actionTextSchema = z.string().trim().min(1).max(500);
 
 export type ActionItem = { id: number; text: string; completed: boolean; source: string };
-export type SessionStatus = "processing" | "ready" | "failed";
+export type SessionStatus =
+  | "uploading" | "transcribing" | "transcribed" | "processing" | "ready" | "failed";
 export type SessionSummary = {
   id: number;
   title: string;
@@ -55,7 +69,7 @@ export type SessionSummary = {
   openActions: number;
 };
 export type SessionDetail = Omit<SessionSummary, "overview" | "topics" | "openActions"> & {
-  inputType: "notes" | "transcript";
+  inputType: "notes" | "transcript" | "recording" | "import";
   sourceText: string;
   report: SessionReport | null;
   actions: ActionItem[];

@@ -37,8 +37,19 @@ export function useSession(id: number) {
     queryKey: [SESSION_KEY, id],
     queryFn: () => therapyRequest<SessionDetail>("GET", `/sessions/${id}`),
     refetchInterval: (query) =>
-      query.state.data?.status === "processing" && !query.state.data.stalled ? 3000 : false,
+      ["processing", "transcribing", "uploading"].includes(query.state.data?.status ?? "") &&
+      !query.state.data?.stalled ? 3000 : false,
   });
+}
+
+export async function transcribeSessionRequest(id: number) {
+  try {
+    const detail = await therapyRequest<SessionDetail>("POST", `/sessions/${id}/transcribe`);
+    queryClient.setQueryData([SESSION_KEY, id], detail);
+  } finally {
+    await queryClient.invalidateQueries({ queryKey: [SESSION_KEY, id] });
+    await refreshSessions();
+  }
 }
 
 // The server saves the outcome even if this screen is closed meanwhile.

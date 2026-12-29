@@ -59,6 +59,9 @@ export function SessionCard({ session, onPress }: { session: SessionSummary; onP
   const status =
     session.status === "ready" ? null
       : session.status === "failed" || session.stalled ? t("therapy.notCreated")
+        : session.status === "uploading" ? t("therapy.notUploaded")
+        : session.status === "transcribing" ? t("therapy.transcribingShort")
+        : session.status === "transcribed" ? t("therapy.readyToReview")
         : t("therapy.processingShort");
   return (
     <Pressable

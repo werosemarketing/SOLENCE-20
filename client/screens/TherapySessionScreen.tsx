@@ -15,7 +15,8 @@ import { Button, Field } from "@/components/TherapyUI";
 import { containsCrisisLanguage } from "@/lib/rating";
 import { queryClient } from "@/lib/query-client";
 import {
-  analyzeSessionRequest, refreshSessions, SESSION_KEY, therapyRequest, useSession,
+  analyzeSessionRequest, refreshSessions, SESSION_KEY, therapyRequest,
+  transcribeSessionRequest, useSession,
 } from "@/lib/therapy-api";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import { isDate, type SessionDetail, type SessionReport } from "@shared/therapy";
@@ -25,6 +26,8 @@ type Props = NativeStackScreenProps<RootStackParamList, "TherapySession">;
 const LISTS = ["takeaways", "topics", "realizations", "observations", "nextTopics"] as const;
 type ListKey = (typeof LISTS)[number];
 type Draft = Record<ListKey | "title" | "date" | "overview" | "recommendations" | "source", string>;
+
+const SPEAKER = /^(Speaker [^:\n]{1,30}):/gm;
 
 const toLines = (value: string) =>
   value.split("\n").map((v) => v.trim()).filter(Boolean);
@@ -56,6 +59,7 @@ export default function TherapySessionScreen({ route, navigation }: Props) {
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [showCrisis, setShowCrisis] = useState(true);
+  const [names, setNames] = useState<Record<string, string>>({});
 
   const run = async (work: () => Promise<unknown>) => {
     setBusy(true);
@@ -94,7 +98,7 @@ export default function TherapySessionScreen({ route, navigation }: Props) {
     }
     const saved = await run(async () => {
       await therapyRequest("PATCH", `/sessions/${id}`, {
-        title: draft.title, sessionDate: draft.date, sourceText: draft.source, report,
+        title: draft.title, sessionDate: draft.date, sourceText: draft.source.trim() || undefined, report,
       });
       await reload();
     });
@@ -111,6 +115,13 @@ export default function TherapySessionScreen({ route, navigation }: Props) {
     if (removed) navigation.goBack();
   };
 
+  const saveNames = () => changeAction(async () => {
+    const text = session!.sourceText.replace(SPEAKER, (line, label) =>
+      names[label]?.trim() ? `${names[label].trim().replace(/[:\n]/g, "")}:` : line);
+    await therapyRequest("PATCH", `/sessions/${id}`, { sourceText: text });
+    setNames({});
+  });
+
   const body = [styles.body, { color: theme.text }];
   const muted = [styles.muted, { color: theme.textMuted }];
   const section = (label: string, children: React.ReactNode) => (
@@ -123,7 +134,14 @@ export default function TherapySessionScreen({ route, navigation }: Props) {
     items.length ? section(label, items.map((item, i) => <Text key={i} selectable style={body}>• {item}</Text>)) : null;
 
   const report = session?.report;
-  const failed = session?.status === "failed" || session?.stalled;
+  const noText = !!session && !session.sourceText;
+  const failed = !noText && (session?.status === "failed" || (session?.status === "processing" && session.stalled));
+  const audioStopped = noText && (session.status === "uploading" || session.status === "failed" || session.stalled);
+  const working = !!session && !session.stalled &&
+    (session.status === "processing" || session.status === "transcribing");
+  const speakers = session
+    ? [...new Set(Array.from(session.sourceText.matchAll(SPEAKER), (m) => m[1]))]
+    : [];
   const needle = find.trim().toLowerCase();
   const sourceLines = session
     ? session.sourceText.split("\n").filter((l) => !needle || l.toLowerCase().includes(needle))
@@ -173,12 +191,38 @@ export default function TherapySessionScreen({ route, navigation }: Props) {
               .filter(Boolean).join(" · ")}
           </Text>
           {showCrisis && containsCrisisLanguage(session.sourceText) ? <CrisisBanner onDismiss={() => setShowCrisis(false)} /> : null}
-          {session.status === "processing" && !session.stalled ? (
+          {working ? (
             <View style={styles.section}>
               <ActivityIndicator color={theme.orbPrimary} />
-              <Text style={[muted, styles.center]}>{t("therapy.processing")}</Text>
+              <Text style={[muted, styles.center]}>
+                {t(session.status === "transcribing" ? "therapy.transcribing" : "therapy.processing")}
+              </Text>
             </View>
           ) : null}
+          {audioStopped ? (
+            <View style={styles.section}>
+              <Text style={body}>{t("therapy.transcribeFailed")}</Text>
+              {session.status === "uploading"
+                ? <Button label={t("therapy.openSaved")} onPress={() => navigation.navigate("TherapyCapture", { mode: "record" })} />
+                : <Button label={t("therapy.retryTranscribe")} busy={busy} onPress={() => { void run(() => transcribeSessionRequest(id)); }} />}
+            </View>
+          ) : null}
+          {session.status === "transcribed" ? (
+            <View style={styles.section}>
+              <Text style={body}>{t("therapy.review")}</Text>
+              <Button label={t("therapy.createReport")} busy={busy} onPress={() => { void run(() => analyzeSessionRequest(id)); }} />
+            </View>
+          ) : null}
+          {speakers.length && !working ? section(t("therapy.speakers"), (
+            <>
+              {speakers.map((label) => (
+                <Field key={label} label={label} placeholder={t("therapy.speakerName")} value={names[label] ?? ""}
+                  onChangeText={(v) => setNames({ ...names, [label]: v })} maxLength={30} />
+              ))}
+              <Button secondary label={t("therapy.saveNames")} busy={busy}
+                disabled={!Object.values(names).some((v) => v.trim())} onPress={() => { void saveNames(); }} />
+            </>
+          )) : null}
           {failed ? (
             <View style={styles.section}>
               <Text style={body}>{t("therapy.failed")}</Text>
@@ -253,7 +297,7 @@ export default function TherapySessionScreen({ route, navigation }: Props) {
             </>
           ))}
           {error ? <Text accessibilityRole="alert" style={[body, { color: theme.orbPrimary }]}>{error}</Text> : null}
-          <Button label={t("therapy.edit")} onPress={() => setDraft(toDraft(session))} disabled={session.status === "processing" && !session.stalled} />
+          <Button label={t("therapy.edit")} onPress={() => setDraft(toDraft(session))} disabled={working} />
           <Button secondary label={t("therapy.delete")} onPress={() => setConfirming(true)} />
         </>
       )}

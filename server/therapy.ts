@@ -1,25 +1,42 @@
-import type { Express, Request, RequestHandler, Response } from "express";
-import { and, asc, desc, eq, isNull, lt, ne, or } from "drizzle-orm";
+import express, { type Express, type Request, type RequestHandler, type Response } from "express";
+import { and, asc, desc, eq, isNull, lt, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "./db";
-import { actionItems, therapySessions } from "../shared/schema";
+import { actionItems, audioChunks, therapySessions } from "../shared/schema";
 import {
   actionTextSchema,
+  CHUNK_BYTES,
+  MAX_AUDIO_BYTES,
+  MAX_PARTS,
+  MAX_SOURCE_CHARS,
+  newRecordingSchema,
   newSessionSchema,
   updateSessionSchema,
   type SessionDetail,
   type SessionStatus,
 } from "../shared/therapy";
 import { analyzeSession, type Analyze } from "./therapy-ai";
+import { transcribeAudio, type Transcribe } from "./therapy-audio";
 
 // A report still "processing" after this long lost its request and can retry.
 const STALE_MS = 3 * 60_000;
 const ANALYSES_PER_HOUR = 10;
+const TRANSCRIPTIONS_PER_HOUR = 6;
+// Long recordings take longer to transcribe than a report takes to write.
+const TRANSCRIBE_STALE_MS = 15 * 60_000;
 
 type Row = typeof therapySessions.$inferSelect;
 
 const isStalled = (row: Row) =>
-  row.status === "processing" &&
-  (!row.processingStartedAt || Date.now() - row.processingStartedAt.getTime() > STALE_MS);
+  (row.status === "processing" || row.status === "transcribing") &&
+  (!row.processingStartedAt ||
+    Date.now() - row.processingStartedAt.getTime() >
+      (row.status === "processing" ? STALE_MS : TRANSCRIBE_STALE_MS));
+
+// Audio left behind by abandoned or failed attempts is removed after a day.
+const purgeOldAudio = () =>
+  db.delete(audioChunks)
+    .where(lt(audioChunks.createdAt, sql`now() - interval '24 hours'`))
+    .catch(() => console.error("Audio cleanup failed"));
 
 const base = (row: Row) => ({
   id: row.id,
@@ -57,9 +74,14 @@ async function detail(row: Row): Promise<SessionDetail> {
 
 export function registerTherapyRoutes(
   app: Express,
-  { requireAuth, analyze = analyzeSession }: { requireAuth: RequestHandler; analyze?: Analyze },
+  { requireAuth, analyze = analyzeSession, transcribe = transcribeAudio }:
+    { requireAuth: RequestHandler; analyze?: Analyze; transcribe?: Transcribe },
 ) {
   const recent = new Map<string, number[]>();
+  const recentAudio = new Map<string, number[]>();
+  const lastHour = (map: Map<string, number[]>, userId: string) =>
+    (map.get(userId) ?? []).filter((t) => Date.now() - t < 3_600_000);
+  void purgeOldAudio();
 
   // Errors are logged by name only: messages could quote session content.
   const handle =
@@ -123,7 +145,8 @@ export function registerTherapyRoutes(
     if (!row) return notFound(res);
     // Never regenerate over a report the user may have corrected.
     if (row.status === "ready") return res.json(await detail(row));
-    const times = (recent.get(userId) ?? []).filter((t) => Date.now() - t < 3_600_000);
+    if (!row.sourceText.trim() || (row.status === "transcribing" && !isStalled(row))) return invalid(res);
+    const times = lastHour(recent, userId);
     if (times.length >= ANALYSES_PER_HOUR) {
       return res.status(429).json({ error: "Report limit reached. Please try again later." });
     }
@@ -165,12 +188,114 @@ export function registerTherapyRoutes(
     res.json(await detail(latest));
   }));
 
+  app.post("/api/therapy/recordings", requireAuth, handle(async (req, res, userId) => {
+    const parsed = newRecordingSchema.safeParse(req.body);
+    if (!parsed.success) return invalid(res);
+    void purgeOldAudio();
+    const { consent: _consent, ...values } = parsed.data;
+    const [row] = await db.insert(therapySessions)
+      .values({ ...values, userId, sourceText: "", status: "uploading", consentAt: new Date() })
+      .returning();
+    res.status(201).json(await detail(row));
+  }));
+
+  const awaitingAudio = (row: Row) => !row.sourceText && row.consentAt !== null;
+
+  app.put(
+    "/api/therapy/sessions/:id/audio/:part/:seq",
+    requireAuth,
+    express.raw({ type: "application/octet-stream", limit: CHUNK_BYTES }),
+    handle(async (req, res, userId) => {
+      const part = Number(req.params.part);
+      const seq = Number(req.params.seq);
+      const valid = (n: number, max: number) => Number.isInteger(n) && n >= 0 && n < max;
+      if (!valid(part, MAX_PARTS) || !valid(seq, MAX_AUDIO_BYTES / CHUNK_BYTES) ||
+        !Buffer.isBuffer(req.body) || !req.body.length) return invalid(res);
+      const row = await findOwned(userId, String(req.params.id));
+      if (!row) return notFound(res);
+      if (!awaitingAudio(row)) return invalid(res);
+      // The limit covers all unsent audio for this account, not just one session.
+      const [{ total }] = await db
+        .select({ total: sql<number>`coalesce(sum(octet_length(${audioChunks.data})), 0)::float8` })
+        .from(audioChunks)
+        .innerJoin(therapySessions, eq(audioChunks.sessionId, therapySessions.id))
+        .where(eq(therapySessions.userId, userId));
+      if (total + req.body.length > MAX_AUDIO_BYTES) {
+        return res.status(413).json({ error: "Recording is too large." });
+      }
+      await db.insert(audioChunks).values({ sessionId: row.id, part, seq, data: req.body })
+        .onConflictDoUpdate({
+          target: [audioChunks.sessionId, audioChunks.part, audioChunks.seq],
+          set: { data: req.body },
+        });
+      res.status(204).end();
+    }),
+  );
+
+  app.post("/api/therapy/sessions/:id/transcribe", requireAuth, handle(async (req, res, userId) => {
+    const row = await findOwned(userId, String(req.params.id));
+    if (!row) return notFound(res);
+    if (!awaitingAudio(row)) return res.json(await detail(row));
+    const times = lastHour(recentAudio, userId);
+    if (times.length >= TRANSCRIPTIONS_PER_HOUR) {
+      return res.status(429).json({ error: "Transcription limit reached. Please try again later." });
+    }
+    const stored = await db
+      .select({ part: audioChunks.part, seq: audioChunks.seq })
+      .from(audioChunks).where(eq(audioChunks.sessionId, row.id))
+      .orderBy(asc(audioChunks.part), asc(audioChunks.seq));
+    const counts: number[] = [];
+    for (const chunk of stored) {
+      if (chunk.part > counts.length || chunk.seq !== (counts[chunk.part] ?? 0)) return invalid(res);
+      counts[chunk.part] = chunk.seq + 1;
+    }
+    const expected = req.body?.parts;
+    if (!counts.length || (expected && JSON.stringify(expected) !== JSON.stringify(counts))) return invalid(res);
+    const startedAt = new Date();
+    const [claimed] = await db.update(therapySessions)
+      .set({ status: "transcribing", processingStartedAt: startedAt })
+      .where(and(
+        eq(therapySessions.id, row.id),
+        or(
+          notInArray(therapySessions.status, ["transcribing"]),
+          lt(therapySessions.processingStartedAt, new Date(Date.now() - TRANSCRIBE_STALE_MS)),
+        ),
+      ))
+      .returning();
+    if (!claimed) return res.status(409).json({ error: "Already being transcribed." });
+    recentAudio.set(userId, [...times, Date.now()]);
+    const mine = and(eq(therapySessions.id, row.id), eq(therapySessions.processingStartedAt, startedAt));
+    try {
+      const parts: Buffer[] = [];
+      for (let part = 0; part < counts.length; part++) {
+        const chunks = await db.select({ data: audioChunks.data }).from(audioChunks)
+          .where(and(eq(audioChunks.sessionId, row.id), eq(audioChunks.part, part)))
+          .orderBy(asc(audioChunks.seq));
+        parts.push(Buffer.concat(chunks.map((c) => c.data)));
+      }
+      const text = (await transcribe(parts)).trim().slice(0, MAX_SOURCE_CHARS);
+      if (!text) throw new Error("NoSpeech");
+      await db.transaction(async (tx) => {
+        const [saved] = await tx.update(therapySessions)
+          .set({ status: "transcribed", sourceText: text }).where(mine).returning();
+        if (saved) await tx.delete(audioChunks).where(eq(audioChunks.sessionId, row.id));
+      });
+    } catch (error) {
+      console.error("Transcription failed:", error instanceof Error ? error.name : "unknown");
+      await db.update(therapySessions).set({ status: "failed" }).where(mine);
+    }
+    const latest = await findOwned(userId, String(row.id));
+    if (!latest) return notFound(res);
+    res.json(await detail(latest));
+  }));
+
   app.patch("/api/therapy/sessions/:id", requireAuth, handle(async (req, res, userId) => {
     const parsed = updateSessionSchema.safeParse(req.body);
     if (!parsed.success || !Object.keys(parsed.data).length) return invalid(res);
     const row = await findOwned(userId, String(req.params.id));
     if (!row) return notFound(res);
     if (parsed.data.report && row.status !== "ready") return invalid(res);
+    if (row.status === "transcribing" && !isStalled(row)) return invalid(res);
     const [saved] = await db.update(therapySessions).set(parsed.data)
       .where(eq(therapySessions.id, row.id)).returning();
     res.json(await detail(saved));

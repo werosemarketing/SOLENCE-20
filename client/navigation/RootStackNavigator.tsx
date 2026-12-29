@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { AppState, AppStateStatus, BackHandler, Platform } from "react-native";
+import { AppState, AppStateStatus, BackHandler, Platform, StyleSheet, View } from "react-native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import type { NavigatorScreenParams } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -18,6 +18,8 @@ import LiveVoiceScreen from "@/screens/LiveVoiceScreen";
 import MainTabNavigator, { type MainTabParamList } from "@/navigation/MainTabNavigator";
 import TherapyNewSessionScreen from "@/screens/TherapyNewSessionScreen";
 import TherapySessionScreen from "@/screens/TherapySessionScreen";
+import TherapyCaptureScreen from "@/screens/TherapyCaptureScreen";
+import { recordingState } from "@/lib/recording-state";
 import LockScreen from "@/components/LockScreen";
 import { useScreenOptions } from "@/hooks/useScreenOptions";
 import { getApiUrl, queryClient } from "@/lib/query-client";
@@ -56,6 +58,7 @@ export type RootStackParamList = {
   LiveVoice: { conversationId?: number } | undefined;
   Legal: undefined;
   TherapyNew: undefined;
+  TherapyCapture: { mode: "record" | "import" };
   TherapySession: { id: number };
 };
 
@@ -384,7 +387,7 @@ export default function RootStackNavigator() {
     );
   }
 
-  if (showLock) {
+  if (showLock && !recordingState.active) {
     return <LockScreen onUnlock={handleUnlock} onSignOut={handleSignOut} />;
   }
 
@@ -411,79 +414,93 @@ export default function RootStackNavigator() {
   }
 
   return (
-    <Stack.Navigator screenOptions={screenOptions}>
-      <Stack.Screen
-        name="Main"
-        options={{ headerShown: false }}
-      >
-        {() => (
-          <MainTabNavigator authToken={authToken} onSignOut={handleSignOut} />
-        )}
-      </Stack.Screen>
-      <Stack.Screen
-        name="TherapyNew"
-        component={TherapyNewSessionScreen}
-        options={{ title: t("therapy.addSession") }}
-      />
-      <Stack.Screen
-        name="TherapySession"
-        component={TherapySessionScreen}
-        options={{ title: t("therapy.reportHeader") }}
-      />
-      {AI_CHAT_ENABLED ? <>
+    <>
+      <Stack.Navigator screenOptions={screenOptions}>
         <Stack.Screen
-          name="Upgrade"
-          component={UpgradeScreen}
+          name="Main"
+          options={{ headerShown: false }}
+        >
+          {() => (
+            <MainTabNavigator authToken={authToken} onSignOut={handleSignOut} />
+          )}
+        </Stack.Screen>
+        <Stack.Screen
+          name="TherapyNew"
+          component={TherapyNewSessionScreen}
+          options={{ title: t("therapy.addSession") }}
+        />
+        <Stack.Screen
+          name="TherapyCapture"
+          component={TherapyCaptureScreen}
+          options={({ route }) => ({
+            title: t(route.params.mode === "import" ? "therapy.importSession" : "therapy.recordSession"),
+          })}
+        />
+        <Stack.Screen
+          name="TherapySession"
+          component={TherapySessionScreen}
+          options={{ title: t("therapy.reportHeader") }}
+        />
+        {AI_CHAT_ENABLED ? <>
+          <Stack.Screen
+            name="Upgrade"
+            component={UpgradeScreen}
+            options={{
+              headerShown: false,
+              presentation: "modal",
+              animation: "slide_from_bottom",
+              gestureEnabled: true,
+            }}
+          />
+          <Stack.Screen
+            name="ConversationDetail"
+            component={ConversationDetailScreen}
+            options={{
+              title: t("conversationDetail.header"),
+            }}
+          />
+          <Stack.Screen
+            name="Breathing"
+            component={BreathingScreen}
+            options={{
+              headerShown: false,
+              presentation: "modal",
+              animation: "slide_from_bottom",
+              gestureEnabled: true,
+            }}
+          />
+          <Stack.Screen
+            name="WeeklySummary"
+            component={WeeklySummaryScreen}
+            options={{
+              title: t("weeklySummary.header"),
+            }}
+          />
+          <Stack.Screen
+            name="LiveVoice"
+            component={LiveVoiceScreen}
+            options={{ title: "Live voice" }}
+          />
+        </> : null}
+        <Stack.Screen
+          name="Legal"
           options={{
             headerShown: false,
             presentation: "modal",
             animation: "slide_from_bottom",
             gestureEnabled: true,
           }}
-        />
-        <Stack.Screen
-          name="ConversationDetail"
-          component={ConversationDetailScreen}
-          options={{
-            title: t("conversationDetail.header"),
-          }}
-        />
-        <Stack.Screen
-          name="Breathing"
-          component={BreathingScreen}
-          options={{
-            headerShown: false,
-            presentation: "modal",
-            animation: "slide_from_bottom",
-            gestureEnabled: true,
-          }}
-        />
-        <Stack.Screen
-          name="WeeklySummary"
-          component={WeeklySummaryScreen}
-          options={{
-            title: t("weeklySummary.header"),
-          }}
-        />
-        <Stack.Screen
-          name="LiveVoice"
-          component={LiveVoiceScreen}
-          options={{ title: "Live voice" }}
-        />
-      </> : null}
-      <Stack.Screen
-        name="Legal"
-        options={{
-          headerShown: false,
-          presentation: "modal",
-          animation: "slide_from_bottom",
-          gestureEnabled: true,
-        }}
-      >
-        {({ navigation }) => (
-          <UserAgreementScreen onBack={() => navigation.goBack()} />
-        )}
-      </Stack.Screen>
-    </Stack.Navigator>
+        >
+          {({ navigation }) => (
+            <UserAgreementScreen onBack={() => navigation.goBack()} />
+          )}
+        </Stack.Screen>
+      </Stack.Navigator>
+      {showLock ? (
+        <View style={StyleSheet.absoluteFill}>
+          <LockScreen onUnlock={handleUnlock} onSignOut={handleSignOut} />
+        </View>
+      ) : null}
+    </>
   );
 }
