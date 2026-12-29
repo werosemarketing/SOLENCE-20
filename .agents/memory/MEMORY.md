@@ -4,3 +4,4 @@
 - [Native build portability](native-build-portability.md) — approved installs can leave internal tarball URLs unreachable by Expo builders; preserve integrity when making lockfiles portable.
 - [Live voice access](live-voice-experiment.md) — realtime only; 2 free minutes reset 24 hours after last use, not midnight; more access in existing Unlimited.
 - [Auxiliary AI model access](auxiliary-ai-model-access.md) — background notes need a permitted text model; HTTP 200 with a null reflection is not successful generation.
+- [Therapy companion pivot](therapy-pivot.md) — AI chat/voice hidden by flag, not deleted; brief requires a plan before building therapy features.

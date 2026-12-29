@@ -6,10 +6,12 @@ import { BlurView } from "expo-blur";
 import { Platform, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 import SolenceScreen from "@/screens/SolenceScreen";
+import TherapyHomeScreen from "@/screens/TherapyHomeScreen";
 import ProfileStackNavigator, {
   type ProfileStackParamList,
 } from "@/navigation/ProfileStackNavigator";
 import { useTheme } from "@/hooks/useTheme";
+import { AI_CHAT_ENABLED } from "@/constants/features";
 
 export type MainTabParamList = {
   HomeTab:
@@ -65,13 +67,13 @@ export default function MainTabNavigator({
       <Tab.Screen
         name="HomeTab"
         options={{
-          title: t("solence.header"),
+          title: AI_CHAT_ENABLED ? t("solence.header") : t("therapyHome.tab"),
           tabBarIcon: ({ color, size }) => (
-            <Feather name="circle" size={size} color={color} />
+            <Feather name={AI_CHAT_ENABLED ? "circle" : "home"} size={size} color={color} />
           ),
         }}
       >
-        {(props) => (
+        {(props) => !AI_CHAT_ENABLED ? <TherapyHomeScreen /> : (
           <SolenceScreen
             authToken={authToken}
             onSignOut={onSignOut}

@@ -17,6 +17,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useTranslation } from "react-i18next";
 
 import { useTheme } from "@/hooks/useTheme";
+import { AI_CHAT_ENABLED } from "@/constants/features";
 import { Spacing, BorderRadius, FontFamily } from "@/constants/theme";
 import { getApiUrl } from "@/lib/query-client";
 import { INTENTS, TONES } from "@/lib/preferences";
@@ -31,7 +32,10 @@ type Props = {
 
 type Step = "welcome" | "name" | "intents" | "tone";
 
-const STEP_ORDER: Step[] = ["welcome", "name", "intents", "tone"];
+// Intents and tone only personalize the AI conversation.
+const STEP_ORDER: Step[] = AI_CHAT_ENABLED
+  ? ["welcome", "name", "intents", "tone"]
+  : ["welcome", "name"];
 
 export default function OnboardingScreen({ authToken, onComplete }: Props) {
   const insets = useSafeAreaInsets();
@@ -46,13 +50,13 @@ export default function OnboardingScreen({ authToken, onComplete }: Props) {
   const [intents, setIntents] = useState<Intent[]>([
     "process_emotions",
     "daily_reflection",
-  ]);
+  ].filter(() => AI_CHAT_ENABLED) as Intent[]);
   const [tone, setTone] = useState<Tone | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const stepIndex = STEP_ORDER.indexOf(step);
-  const isLastStep = step === "tone";
+  const isLastStep = stepIndex === STEP_ORDER.length - 1;
 
   const goToStep = (next: Step) => {
     Haptics.selectionAsync().catch(() => {});
@@ -229,21 +233,27 @@ export default function OnboardingScreen({ authToken, onComplete }: Props) {
                 entering={FadeIn.duration(600).delay(400)}
                 style={styles.bodyContainer}
               >
-                <Text style={[styles.bodyText, { color: theme.textMuted }]}>
-                  {t("onboarding.welcome.body1")}
-                </Text>
-                <Text style={[styles.bodyText, { color: theme.textMuted }]}>
-                  {t("onboarding.welcome.body2")}
-                </Text>
-                <Text style={[styles.bodyText, { color: theme.textMuted }]}>
-                  {t("onboarding.welcome.body3")}
-                </Text>
-                <Text style={[styles.closingText, { color: theme.text }]}>
-                  {t("onboarding.welcome.closing")}
-                </Text>
-                <Text style={[styles.tagline, { color: theme.orbPrimary }]}>
-                  {t("onboarding.welcome.tagline")}
-                </Text>
+                {AI_CHAT_ENABLED ? <>
+                  <Text style={[styles.bodyText, { color: theme.textMuted }]}>
+                    {t("onboarding.welcome.body1")}
+                  </Text>
+                  <Text style={[styles.bodyText, { color: theme.textMuted }]}>
+                    {t("onboarding.welcome.body2")}
+                  </Text>
+                  <Text style={[styles.bodyText, { color: theme.textMuted }]}>
+                    {t("onboarding.welcome.body3")}
+                  </Text>
+                  <Text style={[styles.closingText, { color: theme.text }]}>
+                    {t("onboarding.welcome.closing")}
+                  </Text>
+                  <Text style={[styles.tagline, { color: theme.orbPrimary }]}>
+                    {t("onboarding.welcome.tagline")}
+                  </Text>
+                </> : (
+                  <Text style={[styles.bodyText, { color: theme.textMuted }]}>
+                    {t("therapyHome.welcome")}
+                  </Text>
+                )}
               </Animated.View>
             </Animated.View>
           ) : null}
@@ -257,7 +267,7 @@ export default function OnboardingScreen({ authToken, onComplete }: Props) {
                 {t("onboarding.name.title")}
               </Text>
               <Text style={[styles.stepSubtitle, { color: theme.textMuted }]}>
-                {t("onboarding.name.subtitle")}
+                {t(AI_CHAT_ENABLED ? "onboarding.name.subtitle" : "therapyHome.nameSubtitle")}
               </Text>
               <TextInput
                 value={name}

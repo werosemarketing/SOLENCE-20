@@ -1,4 +1,11 @@
 {
+  "therapyHome": {
+    "tab": "Home",
+    "body": "Your therapy companion is on the way.",
+    "welcome": "A calm, private space to go alongside your therapy.",
+    "nameSubtitle": "Just a name or a nickname.",
+    "languageSubtitle": "Choose the language for the app."
+  },
   "liveVoice": {
     "entry": "Talk with Solence",
     "freeBadge": "SOLENCE · LIVE VOICE",

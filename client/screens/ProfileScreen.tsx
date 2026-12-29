@@ -48,6 +48,7 @@ import {
   type RelockThreshold,
 } from "@/lib/app-lock";
 import { useTheme } from "@/hooks/useTheme";
+import { AI_CHAT_ENABLED } from "@/constants/features";
 import {
   TEXT_SCALE_OPTIONS,
   useTextScale,
@@ -2108,7 +2109,7 @@ export default function ProfileScreen({
       scrollIndicatorInsets={{ bottom: insets.bottom }}
       testID="screen-profile"
     >
-      {__DEV__ && (
+      {AI_CHAT_ENABLED && __DEV__ && (
         <Card
           elevation={2}
           title="DEV: Preview Upgrade Screen"
@@ -2118,7 +2119,7 @@ export default function ProfileScreen({
           testID="profile-dev-upgrade-shortcut"
         />
       )}
-      {!isSubscribed && (
+      {AI_CHAT_ENABLED && !isSubscribed && (
         <Card
           elevation={2}
           title={t("profile.upgrade.upgradeTitle")}
@@ -2146,175 +2147,177 @@ export default function ProfileScreen({
           </View>
         </Card>
       )}
-      <Card elevation={1} style={styles.headerCard}>
-        <View style={styles.personalizationHeader}>
-          <View style={styles.personalizationHeaderText}>
-            <ThemedText type="h4" style={styles.cardTitle}>
-              {t("profile.personalization.title")}
-            </ThemedText>
-            <ThemedText
-              type="small"
-              style={[styles.cardDescription, { color: theme.textMuted }]}
-            >
-              {t("profile.personalization.subtitle")}
-            </ThemedText>
-          </View>
-          <Pressable
-            onPress={openPersonalization}
-            style={({ pressed }) => [
-              styles.personalizationEdit,
-              {
-                borderColor: theme.orbPrimary,
-                opacity: pressed ? 0.7 : 1,
-              },
-            ]}
-            testID="profile-personalization-edit"
-            accessibilityRole="button"
-            accessibilityLabel={t("profile.personalization.editA11y")}
-          >
-            <Feather name="edit-2" size={14} color={theme.orbPrimary} />
-            <Text
-              style={[
-                styles.personalizationEditText,
-                { color: theme.orbPrimary },
-              ]}
-            >
-              {t("profile.personalization.edit")}
-            </Text>
-          </Pressable>
-        </View>
-
-        {preferencesLoading ? (
-          <View
-            style={styles.personalizationLoading}
-            testID="profile-personalization-loading"
-          >
-            <ActivityIndicator color={theme.orbPrimary} />
-          </View>
-        ) : preferencesError ? (
-          <View
-            style={styles.personalizationError}
-            testID="profile-personalization-error"
-          >
-            <Text style={[styles.errorText, { color: theme.textMuted }]}>
-              {preferencesError}
-            </Text>
+      {AI_CHAT_ENABLED ? (
+        <Card elevation={1} style={styles.headerCard}>
+          <View style={styles.personalizationHeader}>
+            <View style={styles.personalizationHeaderText}>
+              <ThemedText type="h4" style={styles.cardTitle}>
+                {t("profile.personalization.title")}
+              </ThemedText>
+              <ThemedText
+                type="small"
+                style={[styles.cardDescription, { color: theme.textMuted }]}
+              >
+                {t("profile.personalization.subtitle")}
+              </ThemedText>
+            </View>
             <Pressable
-              onPress={() => loadPreferences()}
+              onPress={openPersonalization}
               style={({ pressed }) => [
-                styles.personalizationRetry,
-                { opacity: pressed ? 0.6 : 1 },
+                styles.personalizationEdit,
+                {
+                  borderColor: theme.orbPrimary,
+                  opacity: pressed ? 0.7 : 1,
+                },
               ]}
-              testID="profile-personalization-retry"
+              testID="profile-personalization-edit"
+              accessibilityRole="button"
+              accessibilityLabel={t("profile.personalization.editA11y")}
             >
+              <Feather name="edit-2" size={14} color={theme.orbPrimary} />
               <Text
                 style={[
-                  styles.personalizationRetryText,
+                  styles.personalizationEditText,
                   { color: theme.orbPrimary },
                 ]}
               >
-                {t("profile.personalization.retry")}
+                {t("profile.personalization.edit")}
               </Text>
             </Pressable>
           </View>
-        ) : (
-          <View style={styles.personalizationFields}>
-            <View style={styles.personalizationRow}>
-              <Text
-                style={[
-                  styles.personalizationLabel,
-                  { color: theme.textMuted },
-                ]}
-              >
-                {t("profile.personalization.fields.name")}
-              </Text>
-              <Text
-                style={[
-                  styles.personalizationValue,
-                  { color: theme.text },
-                  !preferences.displayName && {
-                    color: theme.textMuted,
-                    fontStyle: "italic",
-                  },
-                ]}
-                testID="profile-personalization-name"
-              >
-                {preferences.displayName ?? t("profile.personalization.fields.notSet")}
-              </Text>
+
+          {preferencesLoading ? (
+            <View
+              style={styles.personalizationLoading}
+              testID="profile-personalization-loading"
+            >
+              <ActivityIndicator color={theme.orbPrimary} />
             </View>
-            <View style={styles.personalizationRow}>
-              <Text
-                style={[
-                  styles.personalizationLabel,
-                  { color: theme.textMuted },
-                ]}
-              >
-                {t("profile.personalization.fields.focus")}
+          ) : preferencesError ? (
+            <View
+              style={styles.personalizationError}
+              testID="profile-personalization-error"
+            >
+              <Text style={[styles.errorText, { color: theme.textMuted }]}>
+                {preferencesError}
               </Text>
-              {preferences.intents.length > 0 ? (
-                <View style={styles.personalizationChipsWrap}>
-                  {preferences.intents.map((intent) => (
-                    <View
-                      key={intent}
-                      style={[
-                        styles.personalizationChip,
-                        {
-                          backgroundColor: theme.backgroundSecondary,
-                          borderColor: theme.backgroundSecondary,
-                        },
-                      ]}
-                      testID={`profile-personalization-intent-${intent}`}
-                    >
-                      <Text
-                        style={[
-                          styles.personalizationChipText,
-                          { color: theme.text },
-                        ]}
-                      >
-                        {t(`intents.${intent}`)}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              ) : (
+              <Pressable
+                onPress={() => loadPreferences()}
+                style={({ pressed }) => [
+                  styles.personalizationRetry,
+                  { opacity: pressed ? 0.6 : 1 },
+                ]}
+                testID="profile-personalization-retry"
+              >
+                <Text
+                  style={[
+                    styles.personalizationRetryText,
+                    { color: theme.orbPrimary },
+                  ]}
+                >
+                  {t("profile.personalization.retry")}
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={styles.personalizationFields}>
+              <View style={styles.personalizationRow}>
+                <Text
+                  style={[
+                    styles.personalizationLabel,
+                    { color: theme.textMuted },
+                  ]}
+                >
+                  {t("profile.personalization.fields.name")}
+                </Text>
                 <Text
                   style={[
                     styles.personalizationValue,
-                    { color: theme.textMuted, fontStyle: "italic" },
+                    { color: theme.text },
+                    !preferences.displayName && {
+                      color: theme.textMuted,
+                      fontStyle: "italic",
+                    },
+                  ]}
+                  testID="profile-personalization-name"
+                >
+                  {preferences.displayName ?? t("profile.personalization.fields.notSet")}
+                </Text>
+              </View>
+              <View style={styles.personalizationRow}>
+                <Text
+                  style={[
+                    styles.personalizationLabel,
+                    { color: theme.textMuted },
                   ]}
                 >
-                  {t("profile.personalization.fields.notSet")}
+                  {t("profile.personalization.fields.focus")}
                 </Text>
-              )}
+                {preferences.intents.length > 0 ? (
+                  <View style={styles.personalizationChipsWrap}>
+                    {preferences.intents.map((intent) => (
+                      <View
+                        key={intent}
+                        style={[
+                          styles.personalizationChip,
+                          {
+                            backgroundColor: theme.backgroundSecondary,
+                            borderColor: theme.backgroundSecondary,
+                          },
+                        ]}
+                        testID={`profile-personalization-intent-${intent}`}
+                      >
+                        <Text
+                          style={[
+                            styles.personalizationChipText,
+                            { color: theme.text },
+                          ]}
+                        >
+                          {t(`intents.${intent}`)}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <Text
+                    style={[
+                      styles.personalizationValue,
+                      { color: theme.textMuted, fontStyle: "italic" },
+                    ]}
+                  >
+                    {t("profile.personalization.fields.notSet")}
+                  </Text>
+                )}
+              </View>
+              <View style={styles.personalizationRow}>
+                <Text
+                  style={[
+                    styles.personalizationLabel,
+                    { color: theme.textMuted },
+                  ]}
+                >
+                  {t("profile.personalization.fields.tone")}
+                </Text>
+                <Text
+                  style={[
+                    styles.personalizationValue,
+                    { color: theme.text },
+                    !preferences.tone && {
+                      color: theme.textMuted,
+                      fontStyle: "italic",
+                    },
+                  ]}
+                  testID="profile-personalization-tone"
+                >
+                  {preferences.tone
+                    ? t(`tones.${preferences.tone}.label`)
+                    : t("profile.personalization.fields.notSet")}
+                </Text>
+              </View>
             </View>
-            <View style={styles.personalizationRow}>
-              <Text
-                style={[
-                  styles.personalizationLabel,
-                  { color: theme.textMuted },
-                ]}
-              >
-                {t("profile.personalization.fields.tone")}
-              </Text>
-              <Text
-                style={[
-                  styles.personalizationValue,
-                  { color: theme.text },
-                  !preferences.tone && {
-                    color: theme.textMuted,
-                    fontStyle: "italic",
-                  },
-                ]}
-                testID="profile-personalization-tone"
-              >
-                {preferences.tone
-                  ? t(`tones.${preferences.tone}.label`)
-                  : t("profile.personalization.fields.notSet")}
-              </Text>
-            </View>
-          </View>
-        )}
-      </Card>
+          )}
+        </Card>
+      ) : null}
 
       <Card elevation={1} style={styles.textSizeCard} testID="profile-text-size-card">
         <ThemedText type="h4" style={styles.cardTitle}>
@@ -2401,7 +2404,7 @@ export default function ProfileScreen({
           type="small"
           style={[styles.cardDescription, { color: theme.textMuted }]}
         >
-          {t("profile.language.subtitle")}
+          {t(AI_CHAT_ENABLED ? "profile.language.subtitle" : "therapyHome.languageSubtitle")}
         </ThemedText>
 
         {languageError ? (
@@ -2496,163 +2499,165 @@ export default function ProfileScreen({
         </View>
       </Card>
 
-      <Card elevation={1} style={styles.voiceCard}>
-        <ThemedText type="h4" style={styles.cardTitle}>
-          {t("profile.voice.title")}
-        </ThemedText>
-        <ThemedText
-          type="small"
-          style={[styles.cardDescription, { color: theme.textMuted }]}
-        >
-          {t("profile.voice.subtitle")}
-        </ThemedText>
-
-        {voiceError ? (
-          <Text
-            style={[styles.voiceErrorText, { color: theme.textMuted }]}
-            testID="profile-voice-save-error"
+      {AI_CHAT_ENABLED ? (
+        <Card elevation={1} style={styles.voiceCard}>
+          <ThemedText type="h4" style={styles.cardTitle}>
+            {t("profile.voice.title")}
+          </ThemedText>
+          <ThemedText
+            type="small"
+            style={[styles.cardDescription, { color: theme.textMuted }]}
           >
-            {voiceError}
-          </Text>
-        ) : null}
-        {previewError ? (
-          <Text
-            style={[styles.voiceErrorText, { color: theme.textMuted }]}
-            testID="profile-voice-preview-error"
-          >
-            {previewError}
-          </Text>
-        ) : null}
+            {t("profile.voice.subtitle")}
+          </ThemedText>
 
-        <View style={styles.voiceList} testID="profile-voice-list">
-          {VOICES.map((voice) => {
-            const isSelected =
-              (preferences.voice ?? DEFAULT_VOICE) === voice;
-            const isSaving = voiceSaving === voice;
-            const isLoadingPreview = previewLoading === voice;
-            const isPlaying = previewPlaying === voice;
-            return (
-              <View
-                key={voice}
-                style={[
-                  styles.voiceRow,
-                  {
-                    backgroundColor: isSelected
-                      ? theme.backgroundSecondary
-                      : "transparent",
-                    borderColor: isSelected
-                      ? theme.orbPrimary
-                      : theme.backgroundSecondary,
-                  },
-                ]}
-                testID={`profile-voice-row-${voice}`}
-              >
-                <Pressable
-                  onPress={() => handleSelectVoice(voice)}
-                  disabled={isSaving || preferencesLoading}
-                  style={({ pressed }) => [
-                    styles.voiceRowMain,
-                    pressed && { opacity: 0.6 },
+          {voiceError ? (
+            <Text
+              style={[styles.voiceErrorText, { color: theme.textMuted }]}
+              testID="profile-voice-save-error"
+            >
+              {voiceError}
+            </Text>
+          ) : null}
+          {previewError ? (
+            <Text
+              style={[styles.voiceErrorText, { color: theme.textMuted }]}
+              testID="profile-voice-preview-error"
+            >
+              {previewError}
+            </Text>
+          ) : null}
+
+          <View style={styles.voiceList} testID="profile-voice-list">
+            {VOICES.map((voice) => {
+              const isSelected =
+                (preferences.voice ?? DEFAULT_VOICE) === voice;
+              const isSaving = voiceSaving === voice;
+              const isLoadingPreview = previewLoading === voice;
+              const isPlaying = previewPlaying === voice;
+              return (
+                <View
+                  key={voice}
+                  style={[
+                    styles.voiceRow,
+                    {
+                      backgroundColor: isSelected
+                        ? theme.backgroundSecondary
+                        : "transparent",
+                      borderColor: isSelected
+                        ? theme.orbPrimary
+                        : theme.backgroundSecondary,
+                    },
                   ]}
-                  testID={`profile-voice-select-${voice}`}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: isSelected }}
-                  accessibilityLabel={t("profile.voice.selectA11y", {
-                    voice: t(`voices.${voice}.label`),
-                  })}
+                  testID={`profile-voice-row-${voice}`}
                 >
-                  <View style={styles.voiceRowText}>
-                    <Text
-                      style={[styles.voiceRowTitle, { color: theme.text }]}
-                      testID={`profile-voice-label-${voice}`}
-                    >
-                      {t(`voices.${voice}.label`)}
-                    </Text>
-                    <Text
+                  <Pressable
+                    onPress={() => handleSelectVoice(voice)}
+                    disabled={isSaving || preferencesLoading}
+                    style={({ pressed }) => [
+                      styles.voiceRowMain,
+                      pressed && { opacity: 0.6 },
+                    ]}
+                    testID={`profile-voice-select-${voice}`}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: isSelected }}
+                    accessibilityLabel={t("profile.voice.selectA11y", {
+                      voice: t(`voices.${voice}.label`),
+                    })}
+                  >
+                    <View style={styles.voiceRowText}>
+                      <Text
+                        style={[styles.voiceRowTitle, { color: theme.text }]}
+                        testID={`profile-voice-label-${voice}`}
+                      >
+                        {t(`voices.${voice}.label`)}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.voiceRowDescription,
+                          { color: theme.textMuted },
+                        ]}
+                      >
+                        {t(`voices.${voice}.description`)}
+                      </Text>
+                    </View>
+                    <View
                       style={[
-                        styles.voiceRowDescription,
-                        { color: theme.textMuted },
+                        styles.voiceRadio,
+                        {
+                          borderColor: isSelected
+                            ? theme.orbPrimary
+                            : theme.textMuted,
+                        },
                       ]}
                     >
-                      {t(`voices.${voice}.description`)}
-                    </Text>
-                  </View>
-                  <View
-                    style={[
-                      styles.voiceRadio,
+                      {isSaving ? (
+                        <ActivityIndicator
+                          size="small"
+                          color={theme.orbPrimary}
+                        />
+                      ) : isSelected ? (
+                        <View
+                          style={[
+                            styles.voiceRadioDot,
+                            { backgroundColor: theme.orbPrimary },
+                          ]}
+                          testID={`profile-voice-selected-${voice}`}
+                        />
+                      ) : null}
+                    </View>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => handlePreviewVoice(voice)}
+                    disabled={isLoadingPreview}
+                    style={({ pressed }) => [
+                      styles.voicePreviewButton,
                       {
-                        borderColor: isSelected
-                          ? theme.orbPrimary
-                          : theme.textMuted,
+                        borderColor: theme.orbPrimary,
+                        opacity: pressed ? 0.6 : 1,
                       },
                     ]}
+                    testID={`profile-voice-preview-${voice}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      isPlaying
+                        ? t("profile.voice.stopPreviewA11y", {
+                            voice: t(`voices.${voice}.label`),
+                          })
+                        : t("profile.voice.previewA11y", {
+                            voice: t(`voices.${voice}.label`),
+                          })
+                    }
                   >
-                    {isSaving ? (
+                    {isLoadingPreview ? (
                       <ActivityIndicator
                         size="small"
                         color={theme.orbPrimary}
                       />
-                    ) : isSelected ? (
-                      <View
-                        style={[
-                          styles.voiceRadioDot,
-                          { backgroundColor: theme.orbPrimary },
-                        ]}
-                        testID={`profile-voice-selected-${voice}`}
-                      />
-                    ) : null}
-                  </View>
-                </Pressable>
-                <Pressable
-                  onPress={() => handlePreviewVoice(voice)}
-                  disabled={isLoadingPreview}
-                  style={({ pressed }) => [
-                    styles.voicePreviewButton,
-                    {
-                      borderColor: theme.orbPrimary,
-                      opacity: pressed ? 0.6 : 1,
-                    },
-                  ]}
-                  testID={`profile-voice-preview-${voice}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    isPlaying
-                      ? t("profile.voice.stopPreviewA11y", {
-                          voice: t(`voices.${voice}.label`),
-                        })
-                      : t("profile.voice.previewA11y", {
-                          voice: t(`voices.${voice}.label`),
-                        })
-                  }
-                >
-                  {isLoadingPreview ? (
-                    <ActivityIndicator
-                      size="small"
-                      color={theme.orbPrimary}
-                    />
-                  ) : (
-                    <>
-                      <Feather
-                        name={isPlaying ? "square" : "play"}
-                        size={12}
-                        color={theme.orbPrimary}
-                      />
-                      <Text
-                        style={[
-                          styles.voicePreviewText,
-                          { color: theme.orbPrimary },
-                        ]}
-                      >
-                        {isPlaying ? t("profile.voice.stop") : t("profile.voice.preview")}
-                      </Text>
-                    </>
-                  )}
-                </Pressable>
-              </View>
-            );
-          })}
-        </View>
-      </Card>
+                    ) : (
+                      <>
+                        <Feather
+                          name={isPlaying ? "square" : "play"}
+                          size={12}
+                          color={theme.orbPrimary}
+                        />
+                        <Text
+                          style={[
+                            styles.voicePreviewText,
+                            { color: theme.orbPrimary },
+                          ]}
+                        >
+                          {isPlaying ? t("profile.voice.stop") : t("profile.voice.preview")}
+                        </Text>
+                      </>
+                    )}
+                  </Pressable>
+                </View>
+              );
+            })}
+          </View>
+        </Card>
+      ) : null}
 
       <Card elevation={1} style={styles.lockCard}>
         <ThemedText type="h4" style={styles.cardTitle}>
@@ -2983,860 +2988,870 @@ export default function ProfileScreen({
         </View>
       </Card>
 
-      <Card elevation={1} style={styles.weeklyCard}>
-        <ThemedText type="h4" style={styles.cardTitle}>
-          {t("profile.weeklySummary.title")}
-        </ThemedText>
-        <ThemedText
-          type="small"
-          style={[styles.cardDescription, { color: theme.textMuted }]}
-        >
-          {t("profile.weeklySummary.subtitle")}
-        </ThemedText>
-
-        <Pressable
-          onPress={handleOpenWeeklySummary}
-          style={({ pressed }) => [
-            styles.weeklyOpenButton,
-            {
-              borderColor: theme.orbPrimary,
-              backgroundColor: pressed
-                ? theme.backgroundSecondary
-                : "transparent",
-            },
-          ]}
-          testID="profile-weekly-open"
-          accessibilityRole="button"
-          accessibilityLabel={t("profile.weeklySummary.openA11y")}
-        >
-          <Feather name="calendar" size={16} color={theme.orbPrimary} />
-          <Text
-            style={[styles.weeklyOpenText, { color: theme.orbPrimary }]}
+      {AI_CHAT_ENABLED ? (
+        <Card elevation={1} style={styles.weeklyCard}>
+          <ThemedText type="h4" style={styles.cardTitle}>
+            {t("profile.weeklySummary.title")}
+          </ThemedText>
+          <ThemedText
+            type="small"
+            style={[styles.cardDescription, { color: theme.textMuted }]}
           >
-            {t("profile.weeklySummary.openButton")}
-          </Text>
-          <Feather name="chevron-right" size={16} color={theme.orbPrimary} />
-        </Pressable>
+            {t("profile.weeklySummary.subtitle")}
+          </ThemedText>
 
-        <View
-          style={[
-            styles.lockToggleRow,
-            { borderBottomColor: theme.backgroundSecondary },
-          ]}
-        >
-          <View style={styles.lockToggleText}>
-            <Text
-              style={[styles.lockToggleTitle, { color: theme.text }]}
-              testID="profile-weekly-toggle-label"
-            >
-              {t("profile.weeklySummary.toggleLabel")}
-            </Text>
-            <Text
-              style={[styles.lockToggleHelp, { color: theme.textMuted }]}
-            >
-              {Platform.OS === "web"
-                ? t("profile.weeklySummary.toggleHelpWeb")
-                : notificationsBlocked
-                  ? t("profile.weeklySummary.toggleHelpDenied")
-                  : t("profile.weeklySummary.toggleHelp")}
-            </Text>
-          </View>
-          <Switch
-            value={preferences.weeklySummaryEnabled}
-            onValueChange={handleToggleWeeklySummary}
-            disabled={
-              Platform.OS === "web" ||
-              notificationsSaving === "weekly" ||
-              preferencesLoading
-            }
-            trackColor={{
-              false: theme.backgroundSecondary,
-              true: theme.orbPrimary,
-            }}
-            thumbColor={
-              Platform.OS === "android"
-                ? preferences.weeklySummaryEnabled
-                  ? theme.orbSecondary
-                  : theme.backgroundTertiary
-                : undefined
-            }
-            testID="profile-weekly-toggle"
-            accessibilityLabel={t("profile.weeklySummary.toggleLabel")}
-          />
-        </View>
-
-        {weeklyError ? (
-          <Text
-            style={[styles.lockError, { color: theme.textMuted }]}
-            testID="profile-weekly-error"
+          <Pressable
+            onPress={handleOpenWeeklySummary}
+            style={({ pressed }) => [
+              styles.weeklyOpenButton,
+              {
+                borderColor: theme.orbPrimary,
+                backgroundColor: pressed
+                  ? theme.backgroundSecondary
+                  : "transparent",
+              },
+            ]}
+            testID="profile-weekly-open"
+            accessibilityRole="button"
+            accessibilityLabel={t("profile.weeklySummary.openA11y")}
           >
-            {weeklyError}
-          </Text>
-        ) : null}
-
-        <View style={styles.lockTimerSection}>
-          <Text style={[styles.lockTimerLabel, { color: theme.textMuted }]}>
-            {t("profile.weeklySummary.dayLabel")}
-          </Text>
-          <View style={styles.lockTimerOptions}>
-            {WEEKLY_DAY_OPTIONS.map((day) => {
-              const isSelected = preferences.weeklySummaryDay === day;
-              const disabled =
-                Platform.OS === "web" ||
-                notificationsSaving === "weekly" ||
-                preferencesLoading;
-              const label = t(`profile.mood.dayLabels.${day}`);
-              return (
-                <Pressable
-                  key={day}
-                  onPress={() => handleSelectWeeklyDay(day)}
-                  disabled={disabled}
-                  style={({ pressed }) => [
-                    styles.weeklyDayChip,
-                    {
-                      borderColor: isSelected
-                        ? theme.orbPrimary
-                        : theme.backgroundSecondary,
-                      backgroundColor: isSelected
-                        ? theme.backgroundSecondary
-                        : "transparent",
-                      opacity: disabled ? 0.5 : pressed ? 0.6 : 1,
-                    },
-                  ]}
-                  testID={`profile-weekly-day-${day}`}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: isSelected, disabled }}
-                  accessibilityLabel={`${t("profile.weeklySummary.dayLabel")} ${label}`}
-                >
-                  <Text
-                    style={[
-                      styles.lockTimerChipText,
-                      {
-                        color: isSelected ? theme.orbPrimary : theme.text,
-                      },
-                    ]}
-                  >
-                    {label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-
-        <View style={styles.lockTimerSection}>
-          <Text style={[styles.lockTimerLabel, { color: theme.textMuted }]}>
-            {t("profile.weeklySummary.timeLabel")}
-          </Text>
-          <View style={styles.lockTimerOptions}>
-            {REMINDER_TIME_OPTIONS.map((option) => {
-              const isSelected = preferences.weeklySummaryTime === option;
-              const disabled =
-                Platform.OS === "web" ||
-                notificationsSaving === "weekly" ||
-                preferencesLoading;
-              const label = formatTimeOfDayLabel(option, locale);
-              return (
-                <Pressable
-                  key={option}
-                  onPress={() => handleSelectWeeklyTime(option)}
-                  disabled={disabled}
-                  style={({ pressed }) => [
-                    styles.lockTimerChip,
-                    {
-                      borderColor: isSelected
-                        ? theme.orbPrimary
-                        : theme.backgroundSecondary,
-                      backgroundColor: isSelected
-                        ? theme.backgroundSecondary
-                        : "transparent",
-                      opacity: disabled ? 0.5 : pressed ? 0.6 : 1,
-                    },
-                  ]}
-                  testID={`profile-weekly-time-${option}`}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: isSelected, disabled }}
-                  accessibilityLabel={`${t("profile.weeklySummary.timeLabel")} ${label}`}
-                >
-                  <Text
-                    style={[
-                      styles.lockTimerChipText,
-                      {
-                        color: isSelected ? theme.orbPrimary : theme.text,
-                      },
-                    ]}
-                  >
-                    {label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-            {(() => {
-              const isCustomSelected = !REMINDER_TIME_OPTIONS.includes(
-                preferences.weeklySummaryTime,
-              );
-              const disabled =
-                Platform.OS === "web" ||
-                notificationsSaving === "weekly" ||
-                preferencesLoading;
-              const customLabel = isCustomSelected
-                ? formatTimeOfDayLabel(preferences.weeklySummaryTime, locale)
-                : t("profile.weeklySummary.customLabel");
-              return (
-                <Pressable
-                  onPress={() => openCustomTimePicker("weekly")}
-                  disabled={disabled}
-                  style={({ pressed }) => [
-                    styles.lockTimerChip,
-                    styles.customTimerChip,
-                    {
-                      borderColor: isCustomSelected
-                        ? theme.orbPrimary
-                        : theme.backgroundSecondary,
-                      backgroundColor: isCustomSelected
-                        ? theme.backgroundSecondary
-                        : "transparent",
-                      opacity: disabled ? 0.5 : pressed ? 0.6 : 1,
-                    },
-                  ]}
-                  testID="profile-weekly-time-custom"
-                  accessibilityRole="button"
-                  accessibilityState={{
-                    selected: isCustomSelected,
-                    disabled,
-                  }}
-                  accessibilityLabel={`${t("profile.weeklySummary.timeLabel")} ${customLabel}`}
-                >
-                  <Feather
-                    name="clock"
-                    size={14}
-                    color={isCustomSelected ? theme.orbPrimary : theme.text}
-                  />
-                  <Text
-                    style={[
-                      styles.lockTimerChipText,
-                      {
-                        color: isCustomSelected
-                          ? theme.orbPrimary
-                          : theme.text,
-                      },
-                    ]}
-                  >
-                    {customLabel}
-                  </Text>
-                </Pressable>
-              );
-            })()}
-          </View>
-        </View>
-      </Card>
-
-      <Card elevation={1} style={styles.historyCard}>
-        <ThemedText type="h4" style={styles.cardTitle}>
-          {t("profile.tokens.title", { days: HISTORY_DAYS })}
-        </ThemedText>
-        <ThemedText type="small" style={[styles.cardDescription, { color: theme.textMuted }]}>
-          {t("profile.tokens.description", { cap: formatTokens(tokenLimit) })}
-        </ThemedText>
-
-        {loading ? (
-          <View style={styles.loadingContainer} testID="profile-history-loading">
-            <ActivityIndicator color={theme.orbPrimary} />
-          </View>
-        ) : error ? (
-          <View style={styles.errorContainer} testID="profile-history-error">
-            <Text style={[styles.errorText, { color: theme.textMuted }]}>
-              {error}
+            <Feather name="calendar" size={16} color={theme.orbPrimary} />
+            <Text
+              style={[styles.weeklyOpenText, { color: theme.orbPrimary }]}
+            >
+              {t("profile.weeklySummary.openButton")}
             </Text>
+            <Feather name="chevron-right" size={16} color={theme.orbPrimary} />
+          </Pressable>
+
+          <View
+            style={[
+              styles.lockToggleRow,
+              { borderBottomColor: theme.backgroundSecondary },
+            ]}
+          >
+            <View style={styles.lockToggleText}>
+              <Text
+                style={[styles.lockToggleTitle, { color: theme.text }]}
+                testID="profile-weekly-toggle-label"
+              >
+                {t("profile.weeklySummary.toggleLabel")}
+              </Text>
+              <Text
+                style={[styles.lockToggleHelp, { color: theme.textMuted }]}
+              >
+                {Platform.OS === "web"
+                  ? t("profile.weeklySummary.toggleHelpWeb")
+                  : notificationsBlocked
+                    ? t("profile.weeklySummary.toggleHelpDenied")
+                    : t("profile.weeklySummary.toggleHelp")}
+              </Text>
+            </View>
+            <Switch
+              value={preferences.weeklySummaryEnabled}
+              onValueChange={handleToggleWeeklySummary}
+              disabled={
+                Platform.OS === "web" ||
+                notificationsSaving === "weekly" ||
+                preferencesLoading
+              }
+              trackColor={{
+                false: theme.backgroundSecondary,
+                true: theme.orbPrimary,
+              }}
+              thumbColor={
+                Platform.OS === "android"
+                  ? preferences.weeklySummaryEnabled
+                    ? theme.orbSecondary
+                    : theme.backgroundTertiary
+                  : undefined
+              }
+              testID="profile-weekly-toggle"
+              accessibilityLabel={t("profile.weeklySummary.toggleLabel")}
+            />
           </View>
-        ) : history && history.length > 0 ? (
-          <View style={styles.chartContainer} testID="profile-history-chart">
-            <View style={styles.chart}>
-              {history.map((day, index) => {
-                const dateKey = day.date ?? day.periodStart.slice(0, 10);
-                const isToday = dateKey === todayKey;
-                const ratio = tokenLimit > 0
-                  ? Math.min(1, day.tokensUsed / tokenLimit)
-                  : 0;
-                const filledHeightPct = Math.max(ratio * 100, day.tokensUsed > 0 ? 4 : 0);
-                const labelColor = isToday ? theme.orbPrimary : theme.textMuted;
-                const barColor = isToday ? theme.orbPrimary : theme.orbSecondary;
-                const trackColor = theme.backgroundSecondary;
-                const dateLabel = formatDayLabel(dateKey, isToday, t, locale);
-                const accessibilityLabel = `${formatFullDate(dateKey, locale)}: ${formatTokens(day.tokensUsed)} of ${formatTokens(tokenLimit)} tokens used`;
+
+          {weeklyError ? (
+            <Text
+              style={[styles.lockError, { color: theme.textMuted }]}
+              testID="profile-weekly-error"
+            >
+              {weeklyError}
+            </Text>
+          ) : null}
+
+          <View style={styles.lockTimerSection}>
+            <Text style={[styles.lockTimerLabel, { color: theme.textMuted }]}>
+              {t("profile.weeklySummary.dayLabel")}
+            </Text>
+            <View style={styles.lockTimerOptions}>
+              {WEEKLY_DAY_OPTIONS.map((day) => {
+                const isSelected = preferences.weeklySummaryDay === day;
+                const disabled =
+                  Platform.OS === "web" ||
+                  notificationsSaving === "weekly" ||
+                  preferencesLoading;
+                const label = t(`profile.mood.dayLabels.${day}`);
                 return (
-                  <View
-                    key={day.periodStart}
-                    style={styles.barColumn}
-                    accessibilityLabel={accessibilityLabel}
-                    accessibilityRole="image"
-                    testID={`profile-history-bar-${index}`}
+                  <Pressable
+                    key={day}
+                    onPress={() => handleSelectWeeklyDay(day)}
+                    disabled={disabled}
+                    style={({ pressed }) => [
+                      styles.weeklyDayChip,
+                      {
+                        borderColor: isSelected
+                          ? theme.orbPrimary
+                          : theme.backgroundSecondary,
+                        backgroundColor: isSelected
+                          ? theme.backgroundSecondary
+                          : "transparent",
+                        opacity: disabled ? 0.5 : pressed ? 0.6 : 1,
+                      },
+                    ]}
+                    testID={`profile-weekly-day-${day}`}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: isSelected, disabled }}
+                    accessibilityLabel={`${t("profile.weeklySummary.dayLabel")} ${label}`}
                   >
-                    <Text
-                      style={[styles.barValue, { color: theme.textMuted }]}
-                      numberOfLines={1}
-                    >
-                      {formatTokens(day.tokensUsed)}
-                    </Text>
-                    <View style={[styles.barTrack, { backgroundColor: trackColor }]}>
-                      {filledHeightPct > 0 ? (
-                        <View
-                          style={[
-                            styles.barFill,
-                            {
-                              height: `${filledHeightPct}%`,
-                              backgroundColor: barColor,
-                            },
-                          ]}
-                        />
-                      ) : null}
-                    </View>
                     <Text
                       style={[
-                        styles.barLabel,
-                        { color: labelColor, fontWeight: isToday ? "600" : "400" },
+                        styles.lockTimerChipText,
+                        {
+                          color: isSelected ? theme.orbPrimary : theme.text,
+                        },
                       ]}
-                      numberOfLines={1}
                     >
-                      {dateLabel}
+                      {label}
                     </Text>
-                  </View>
+                  </Pressable>
                 );
               })}
             </View>
-
-            <View style={[styles.legendRow, { borderTopColor: theme.backgroundSecondary }]}>
-              <View style={styles.legendItem}>
-                <Text style={[styles.legendValue, { color: theme.text }]} testID="profile-history-total">
-                  {formatTokens(totalUsed)}
-                </Text>
-                <Text style={[styles.legendLabel, { color: theme.textMuted }]}>
-                  {t("profile.tokens.total")}
-                </Text>
-              </View>
-              <View style={styles.legendItem}>
-                <Text style={[styles.legendValue, { color: theme.text }]} testID="profile-history-average">
-                  {formatTokens(dailyAverage)}
-                </Text>
-                <Text style={[styles.legendLabel, { color: theme.textMuted }]}>
-                  {t("profile.tokens.average")}
-                </Text>
-              </View>
-              <View style={styles.legendItem}>
-                <Text style={[styles.legendValue, { color: theme.text }]}>
-                  {formatTokens(tokenLimit)}
-                </Text>
-                <Text style={[styles.legendLabel, { color: theme.textMuted }]}>
-                  {t("profile.tokens.cap")}
-                </Text>
-              </View>
-            </View>
           </View>
-        ) : null}
-      </Card>
 
-      <Card elevation={1} style={styles.savedMomentsCard}>
-        <ThemedText type="h4" style={styles.cardTitle}>
-          {t("profile.favorites.title")}
-        </ThemedText>
-        <ThemedText
-          type="small"
-          style={[styles.cardDescription, { color: theme.textMuted }]}
-        >
-          {t("profile.favorites.subtitle")}
-        </ThemedText>
-
-        {savedMomentActionError ? (
-          <Text
-            style={[styles.errorText, { color: theme.textMuted }]}
-            testID="profile-saved-moments-action-error"
-          >
-            {savedMomentActionError}
-          </Text>
-        ) : null}
-
-        {savedMomentsLoading ? (
-          <View
-            style={styles.loadingContainer}
-            testID="profile-saved-moments-loading"
-          >
-            <ActivityIndicator color={theme.orbPrimary} />
-          </View>
-        ) : savedMomentsError ? (
-          <View
-            style={styles.errorContainer}
-            testID="profile-saved-moments-error"
-          >
-            <Text style={[styles.errorText, { color: theme.textMuted }]}>
-              {savedMomentsError}
+          <View style={styles.lockTimerSection}>
+            <Text style={[styles.lockTimerLabel, { color: theme.textMuted }]}>
+              {t("profile.weeklySummary.timeLabel")}
             </Text>
-          </View>
-        ) : savedMoments && savedMoments.length > 0 ? (
-          <View testID="profile-saved-moments-list">
-            {savedMoments.map((moment, index) => {
-              const isLast = index === savedMoments.length - 1;
-              const titleLabel = displayConversationTitle(
-                moment.conversation.title,
-                moment.conversation.createdAt,
-              );
-              const isRemoving = unfavoritingId === moment.id;
-              return (
-                <View
-                  key={moment.id}
-                  style={[
-                    styles.savedMomentRow,
-                    !isLast && {
-                      borderBottomColor: theme.backgroundSecondary,
-                      borderBottomWidth: StyleSheet.hairlineWidth,
-                    },
-                  ]}
-                >
+            <View style={styles.lockTimerOptions}>
+              {REMINDER_TIME_OPTIONS.map((option) => {
+                const isSelected = preferences.weeklySummaryTime === option;
+                const disabled =
+                  Platform.OS === "web" ||
+                  notificationsSaving === "weekly" ||
+                  preferencesLoading;
+                const label = formatTimeOfDayLabel(option, locale);
+                return (
                   <Pressable
-                    onPress={() => handleOpenSavedMoment(moment)}
-                    onLongPress={() => handleOpenSavedMomentActionSheet(moment)}
-                    delayLongPress={300}
+                    key={option}
+                    onPress={() => handleSelectWeeklyTime(option)}
+                    disabled={disabled}
                     style={({ pressed }) => [
-                      styles.savedMomentContent,
-                      pressed && { opacity: 0.6 },
+                      styles.lockTimerChip,
+                      {
+                        borderColor: isSelected
+                          ? theme.orbPrimary
+                          : theme.backgroundSecondary,
+                        backgroundColor: isSelected
+                          ? theme.backgroundSecondary
+                          : "transparent",
+                        opacity: disabled ? 0.5 : pressed ? 0.6 : 1,
+                      },
                     ]}
-                    testID={`profile-saved-moment-row-${moment.id}`}
-                    accessibilityRole="button"
-                    accessibilityLabel={t("profile.favorites.openA11y", { title: titleLabel })}
-                    accessibilityHint="Long-press to share or copy this moment"
+                    testID={`profile-weekly-time-${option}`}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: isSelected, disabled }}
+                    accessibilityLabel={`${t("profile.weeklySummary.timeLabel")} ${label}`}
                   >
-                    <View style={styles.savedMomentHeader}>
-                      <Text
-                        style={[
-                          styles.savedMomentSource,
-                          { color: theme.text },
-                        ]}
-                        numberOfLines={1}
-                        testID={`profile-saved-moment-source-${moment.id}`}
-                      >
-                        {titleLabel}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.savedMomentTime,
-                          { color: theme.textMuted },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {formatRelativeTime(moment.favoritedAt, t, locale)}
-                      </Text>
-                    </View>
                     <Text
                       style={[
-                        styles.savedMomentSnippet,
-                        { color: theme.textMuted },
+                        styles.lockTimerChipText,
+                        {
+                          color: isSelected ? theme.orbPrimary : theme.text,
+                        },
                       ]}
-                      numberOfLines={3}
-                      testID={`profile-saved-moment-snippet-${moment.id}`}
                     >
-                      {snippetForMoment(moment.message.content)}
+                      {label}
                     </Text>
                   </Pressable>
+                );
+              })}
+              {(() => {
+                const isCustomSelected = !REMINDER_TIME_OPTIONS.includes(
+                  preferences.weeklySummaryTime,
+                );
+                const disabled =
+                  Platform.OS === "web" ||
+                  notificationsSaving === "weekly" ||
+                  preferencesLoading;
+                const customLabel = isCustomSelected
+                  ? formatTimeOfDayLabel(preferences.weeklySummaryTime, locale)
+                  : t("profile.weeklySummary.customLabel");
+                return (
                   <Pressable
-                    onPress={() => handleUnfavoriteMoment(moment)}
-                    disabled={isRemoving}
-                    hitSlop={8}
+                    onPress={() => openCustomTimePicker("weekly")}
+                    disabled={disabled}
                     style={({ pressed }) => [
-                      styles.conversationActionButton,
-                      { backgroundColor: theme.backgroundSecondary },
-                      pressed && { opacity: 0.6 },
-                      isRemoving && { opacity: 0.5 },
+                      styles.lockTimerChip,
+                      styles.customTimerChip,
+                      {
+                        borderColor: isCustomSelected
+                          ? theme.orbPrimary
+                          : theme.backgroundSecondary,
+                        backgroundColor: isCustomSelected
+                          ? theme.backgroundSecondary
+                          : "transparent",
+                        opacity: disabled ? 0.5 : pressed ? 0.6 : 1,
+                      },
                     ]}
-                    testID={`profile-saved-moment-remove-${moment.id}`}
+                    testID="profile-weekly-time-custom"
                     accessibilityRole="button"
-                    accessibilityLabel={t("profile.favorites.removeA11y", { title: titleLabel })}
+                    accessibilityState={{
+                      selected: isCustomSelected,
+                      disabled,
+                    }}
+                    accessibilityLabel={`${t("profile.weeklySummary.timeLabel")} ${customLabel}`}
                   >
-                    {isRemoving ? (
-                      <ActivityIndicator
-                        size="small"
-                        color={theme.textMuted}
-                      />
-                    ) : (
-                      <Feather
-                        name="bookmark"
-                        size={16}
-                        color={theme.orbPrimary}
-                      />
-                    )}
-                  </Pressable>
-                </View>
-              );
-            })}
-          </View>
-        ) : (
-          <View
-            style={styles.emptyContainer}
-            testID="profile-saved-moments-empty"
-          >
-            <Text style={[styles.errorText, { color: theme.textMuted }]}>
-              {t("profile.favorites.emptyExpanded")}
-            </Text>
-          </View>
-        )}
-      </Card>
-
-      <Card elevation={1} style={styles.memoriesCard}>
-        <View style={styles.memoriesHeader}>
-          <View style={styles.memoriesHeaderText}>
-            <ThemedText type="h4" style={styles.cardTitle}>
-              {t("profile.memories.title")}
-            </ThemedText>
-            <ThemedText
-              type="small"
-              style={[styles.cardDescription, { color: theme.textMuted }]}
-            >
-              {t("profile.memories.subtitle")}
-            </ThemedText>
-          </View>
-          {memories && memories.length > 0 ? (
-            <Pressable
-              onPress={() => {
-                setMemoryActionError(null);
-                setShowClearMemoriesConfirm(true);
-              }}
-              hitSlop={8}
-              style={({ pressed }) => [
-                styles.memoriesClearButton,
-                {
-                  borderColor: theme.backgroundSecondary,
-                  backgroundColor: theme.backgroundSecondary,
-                },
-                pressed && { opacity: 0.6 },
-              ]}
-              testID="profile-memories-clear-all"
-              accessibilityRole="button"
-              accessibilityLabel={t("profile.memories.clearAll")}
-            >
-              <Feather name="trash-2" size={14} color={theme.textMuted} />
-              <Text
-                style={[
-                  styles.memoriesClearButtonText,
-                  { color: theme.text },
-                ]}
-              >
-                {t("profile.memories.clearAll")}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
-
-        {memoryActionError ? (
-          <Text
-            style={[styles.errorText, { color: theme.textMuted }]}
-            testID="profile-memories-action-error"
-          >
-            {memoryActionError}
-          </Text>
-        ) : null}
-
-        {memoriesLoading ? (
-          <View
-            style={styles.loadingContainer}
-            testID="profile-memories-loading"
-          >
-            <ActivityIndicator color={theme.orbPrimary} />
-          </View>
-        ) : memoriesError ? (
-          <View style={styles.errorContainer} testID="profile-memories-error">
-            <Text style={[styles.errorText, { color: theme.textMuted }]}>
-              {memoriesError}
-            </Text>
-          </View>
-        ) : memories && memories.length > 0 ? (
-          <View testID="profile-memories-list">
-            {memories.map((memory, index) => {
-              const isLast = index === memories.length - 1;
-              const isRemoving = memoryRemovingId === memory.id;
-              // Only render the "From a chat on …" link when the source
-              // conversation still exists. Memories whose source was
-              // deleted (or that were created without one) get their FK
-              // nulled server-side and the join returns no row, so we
-              // simply hide the link rather than ever showing a dead
-              // tap target.
-              const source = memory.sourceConversation;
-              const sourceDateLabel = source
-                ? new Date(source.createdAt).toLocaleDateString(locale, {
-                    month: "short",
-                    day: "numeric",
-                  })
-                : null;
-              return (
-                <View
-                  key={memory.id}
-                  style={[
-                    styles.memoryRow,
-                    !isLast && {
-                      borderBottomColor: theme.backgroundSecondary,
-                      borderBottomWidth: StyleSheet.hairlineWidth,
-                    },
-                  ]}
-                  testID={`profile-memory-row-${memory.id}`}
-                >
-                  <View style={styles.memoryContent}>
+                    <Feather
+                      name="clock"
+                      size={14}
+                      color={isCustomSelected ? theme.orbPrimary : theme.text}
+                    />
                     <Text
-                      style={[styles.memoryText, { color: theme.text }]}
-                      testID={`profile-memory-text-${memory.id}`}
+                      style={[
+                        styles.lockTimerChipText,
+                        {
+                          color: isCustomSelected
+                            ? theme.orbPrimary
+                            : theme.text,
+                        },
+                      ]}
                     >
-                      {memory.text}
+                      {customLabel}
                     </Text>
-                    {source && sourceDateLabel ? (
-                      <Pressable
-                        onPress={() => handleOpenMemorySource(memory)}
-                        hitSlop={6}
-                        style={({ pressed }) => [
-                          styles.memorySourceLink,
-                          pressed && { opacity: 0.6 },
-                        ]}
-                        testID={`profile-memory-source-${memory.id}`}
-                        accessibilityRole="link"
-                        accessibilityLabel={t(
-                          "profile.memories.sourceA11y",
-                          { date: sourceDateLabel },
-                        )}
+                  </Pressable>
+                );
+              })()}
+            </View>
+          </View>
+        </Card>
+      ) : null}
+
+      {AI_CHAT_ENABLED ? (
+        <Card elevation={1} style={styles.historyCard}>
+          <ThemedText type="h4" style={styles.cardTitle}>
+            {t("profile.tokens.title", { days: HISTORY_DAYS })}
+          </ThemedText>
+          <ThemedText type="small" style={[styles.cardDescription, { color: theme.textMuted }]}>
+            {t("profile.tokens.description", { cap: formatTokens(tokenLimit) })}
+          </ThemedText>
+
+          {loading ? (
+            <View style={styles.loadingContainer} testID="profile-history-loading">
+              <ActivityIndicator color={theme.orbPrimary} />
+            </View>
+          ) : error ? (
+            <View style={styles.errorContainer} testID="profile-history-error">
+              <Text style={[styles.errorText, { color: theme.textMuted }]}>
+                {error}
+              </Text>
+            </View>
+          ) : history && history.length > 0 ? (
+            <View style={styles.chartContainer} testID="profile-history-chart">
+              <View style={styles.chart}>
+                {history.map((day, index) => {
+                  const dateKey = day.date ?? day.periodStart.slice(0, 10);
+                  const isToday = dateKey === todayKey;
+                  const ratio = tokenLimit > 0
+                    ? Math.min(1, day.tokensUsed / tokenLimit)
+                    : 0;
+                  const filledHeightPct = Math.max(ratio * 100, day.tokensUsed > 0 ? 4 : 0);
+                  const labelColor = isToday ? theme.orbPrimary : theme.textMuted;
+                  const barColor = isToday ? theme.orbPrimary : theme.orbSecondary;
+                  const trackColor = theme.backgroundSecondary;
+                  const dateLabel = formatDayLabel(dateKey, isToday, t, locale);
+                  const accessibilityLabel = `${formatFullDate(dateKey, locale)}: ${formatTokens(day.tokensUsed)} of ${formatTokens(tokenLimit)} tokens used`;
+                  return (
+                    <View
+                      key={day.periodStart}
+                      style={styles.barColumn}
+                      accessibilityLabel={accessibilityLabel}
+                      accessibilityRole="image"
+                      testID={`profile-history-bar-${index}`}
+                    >
+                      <Text
+                        style={[styles.barValue, { color: theme.textMuted }]}
+                        numberOfLines={1}
                       >
+                        {formatTokens(day.tokensUsed)}
+                      </Text>
+                      <View style={[styles.barTrack, { backgroundColor: trackColor }]}>
+                        {filledHeightPct > 0 ? (
+                          <View
+                            style={[
+                              styles.barFill,
+                              {
+                                height: `${filledHeightPct}%`,
+                                backgroundColor: barColor,
+                              },
+                            ]}
+                          />
+                        ) : null}
+                      </View>
+                      <Text
+                        style={[
+                          styles.barLabel,
+                          { color: labelColor, fontWeight: isToday ? "600" : "400" },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {dateLabel}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+
+              <View style={[styles.legendRow, { borderTopColor: theme.backgroundSecondary }]}>
+                <View style={styles.legendItem}>
+                  <Text style={[styles.legendValue, { color: theme.text }]} testID="profile-history-total">
+                    {formatTokens(totalUsed)}
+                  </Text>
+                  <Text style={[styles.legendLabel, { color: theme.textMuted }]}>
+                    {t("profile.tokens.total")}
+                  </Text>
+                </View>
+                <View style={styles.legendItem}>
+                  <Text style={[styles.legendValue, { color: theme.text }]} testID="profile-history-average">
+                    {formatTokens(dailyAverage)}
+                  </Text>
+                  <Text style={[styles.legendLabel, { color: theme.textMuted }]}>
+                    {t("profile.tokens.average")}
+                  </Text>
+                </View>
+                <View style={styles.legendItem}>
+                  <Text style={[styles.legendValue, { color: theme.text }]}>
+                    {formatTokens(tokenLimit)}
+                  </Text>
+                  <Text style={[styles.legendLabel, { color: theme.textMuted }]}>
+                    {t("profile.tokens.cap")}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          ) : null}
+        </Card>
+      ) : null}
+
+      {AI_CHAT_ENABLED ? (
+        <Card elevation={1} style={styles.savedMomentsCard}>
+          <ThemedText type="h4" style={styles.cardTitle}>
+            {t("profile.favorites.title")}
+          </ThemedText>
+          <ThemedText
+            type="small"
+            style={[styles.cardDescription, { color: theme.textMuted }]}
+          >
+            {t("profile.favorites.subtitle")}
+          </ThemedText>
+
+          {savedMomentActionError ? (
+            <Text
+              style={[styles.errorText, { color: theme.textMuted }]}
+              testID="profile-saved-moments-action-error"
+            >
+              {savedMomentActionError}
+            </Text>
+          ) : null}
+
+          {savedMomentsLoading ? (
+            <View
+              style={styles.loadingContainer}
+              testID="profile-saved-moments-loading"
+            >
+              <ActivityIndicator color={theme.orbPrimary} />
+            </View>
+          ) : savedMomentsError ? (
+            <View
+              style={styles.errorContainer}
+              testID="profile-saved-moments-error"
+            >
+              <Text style={[styles.errorText, { color: theme.textMuted }]}>
+                {savedMomentsError}
+              </Text>
+            </View>
+          ) : savedMoments && savedMoments.length > 0 ? (
+            <View testID="profile-saved-moments-list">
+              {savedMoments.map((moment, index) => {
+                const isLast = index === savedMoments.length - 1;
+                const titleLabel = displayConversationTitle(
+                  moment.conversation.title,
+                  moment.conversation.createdAt,
+                );
+                const isRemoving = unfavoritingId === moment.id;
+                return (
+                  <View
+                    key={moment.id}
+                    style={[
+                      styles.savedMomentRow,
+                      !isLast && {
+                        borderBottomColor: theme.backgroundSecondary,
+                        borderBottomWidth: StyleSheet.hairlineWidth,
+                      },
+                    ]}
+                  >
+                    <Pressable
+                      onPress={() => handleOpenSavedMoment(moment)}
+                      onLongPress={() => handleOpenSavedMomentActionSheet(moment)}
+                      delayLongPress={300}
+                      style={({ pressed }) => [
+                        styles.savedMomentContent,
+                        pressed && { opacity: 0.6 },
+                      ]}
+                      testID={`profile-saved-moment-row-${moment.id}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={t("profile.favorites.openA11y", { title: titleLabel })}
+                      accessibilityHint="Long-press to share or copy this moment"
+                    >
+                      <View style={styles.savedMomentHeader}>
                         <Text
                           style={[
-                            styles.memorySourceText,
+                            styles.savedMomentSource,
+                            { color: theme.text },
+                          ]}
+                          numberOfLines={1}
+                          testID={`profile-saved-moment-source-${moment.id}`}
+                        >
+                          {titleLabel}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.savedMomentTime,
                             { color: theme.textMuted },
                           ]}
                           numberOfLines={1}
                         >
-                          {t("profile.memories.fromChatOn", {
-                            date: sourceDateLabel,
-                          })}
+                          {formatRelativeTime(moment.favoritedAt, t, locale)}
                         </Text>
-                        <Feather
-                          name="chevron-right"
-                          size={14}
+                      </View>
+                      <Text
+                        style={[
+                          styles.savedMomentSnippet,
+                          { color: theme.textMuted },
+                        ]}
+                        numberOfLines={3}
+                        testID={`profile-saved-moment-snippet-${moment.id}`}
+                      >
+                        {snippetForMoment(moment.message.content)}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => handleUnfavoriteMoment(moment)}
+                      disabled={isRemoving}
+                      hitSlop={8}
+                      style={({ pressed }) => [
+                        styles.conversationActionButton,
+                        { backgroundColor: theme.backgroundSecondary },
+                        pressed && { opacity: 0.6 },
+                        isRemoving && { opacity: 0.5 },
+                      ]}
+                      testID={`profile-saved-moment-remove-${moment.id}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={t("profile.favorites.removeA11y", { title: titleLabel })}
+                    >
+                      {isRemoving ? (
+                        <ActivityIndicator
+                          size="small"
                           color={theme.textMuted}
                         />
-                      </Pressable>
-                    ) : null}
+                      ) : (
+                        <Feather
+                          name="bookmark"
+                          size={16}
+                          color={theme.orbPrimary}
+                        />
+                      )}
+                    </Pressable>
                   </View>
-                  <Pressable
-                    onPress={() => requestEditMemory(memory)}
-                    disabled={isRemoving}
-                    hitSlop={8}
-                    style={({ pressed }) => [
-                      styles.conversationActionButton,
-                      { backgroundColor: theme.backgroundSecondary },
-                      pressed && { opacity: 0.6 },
-                      isRemoving && { opacity: 0.5 },
+                );
+              })}
+            </View>
+          ) : (
+            <View
+              style={styles.emptyContainer}
+              testID="profile-saved-moments-empty"
+            >
+              <Text style={[styles.errorText, { color: theme.textMuted }]}>
+                {t("profile.favorites.emptyExpanded")}
+              </Text>
+            </View>
+          )}
+        </Card>
+      ) : null}
+
+      {AI_CHAT_ENABLED ? (
+        <Card elevation={1} style={styles.memoriesCard}>
+          <View style={styles.memoriesHeader}>
+            <View style={styles.memoriesHeaderText}>
+              <ThemedText type="h4" style={styles.cardTitle}>
+                {t("profile.memories.title")}
+              </ThemedText>
+              <ThemedText
+                type="small"
+                style={[styles.cardDescription, { color: theme.textMuted }]}
+              >
+                {t("profile.memories.subtitle")}
+              </ThemedText>
+            </View>
+            {memories && memories.length > 0 ? (
+              <Pressable
+                onPress={() => {
+                  setMemoryActionError(null);
+                  setShowClearMemoriesConfirm(true);
+                }}
+                hitSlop={8}
+                style={({ pressed }) => [
+                  styles.memoriesClearButton,
+                  {
+                    borderColor: theme.backgroundSecondary,
+                    backgroundColor: theme.backgroundSecondary,
+                  },
+                  pressed && { opacity: 0.6 },
+                ]}
+                testID="profile-memories-clear-all"
+                accessibilityRole="button"
+                accessibilityLabel={t("profile.memories.clearAll")}
+              >
+                <Feather name="trash-2" size={14} color={theme.textMuted} />
+                <Text
+                  style={[
+                    styles.memoriesClearButtonText,
+                    { color: theme.text },
+                  ]}
+                >
+                  {t("profile.memories.clearAll")}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+
+          {memoryActionError ? (
+            <Text
+              style={[styles.errorText, { color: theme.textMuted }]}
+              testID="profile-memories-action-error"
+            >
+              {memoryActionError}
+            </Text>
+          ) : null}
+
+          {memoriesLoading ? (
+            <View
+              style={styles.loadingContainer}
+              testID="profile-memories-loading"
+            >
+              <ActivityIndicator color={theme.orbPrimary} />
+            </View>
+          ) : memoriesError ? (
+            <View style={styles.errorContainer} testID="profile-memories-error">
+              <Text style={[styles.errorText, { color: theme.textMuted }]}>
+                {memoriesError}
+              </Text>
+            </View>
+          ) : memories && memories.length > 0 ? (
+            <View testID="profile-memories-list">
+              {memories.map((memory, index) => {
+                const isLast = index === memories.length - 1;
+                const isRemoving = memoryRemovingId === memory.id;
+                // Only render the "From a chat on …" link when the source
+                // conversation still exists. Memories whose source was
+                // deleted (or that were created without one) get their FK
+                // nulled server-side and the join returns no row, so we
+                // simply hide the link rather than ever showing a dead
+                // tap target.
+                const source = memory.sourceConversation;
+                const sourceDateLabel = source
+                  ? new Date(source.createdAt).toLocaleDateString(locale, {
+                      month: "short",
+                      day: "numeric",
+                    })
+                  : null;
+                return (
+                  <View
+                    key={memory.id}
+                    style={[
+                      styles.memoryRow,
+                      !isLast && {
+                        borderBottomColor: theme.backgroundSecondary,
+                        borderBottomWidth: StyleSheet.hairlineWidth,
+                      },
                     ]}
-                    testID={`profile-memory-edit-${memory.id}`}
-                    accessibilityRole="button"
-                    accessibilityLabel={t("profile.memories.editA11y")}
+                    testID={`profile-memory-row-${memory.id}`}
                   >
-                    <Feather
-                      name="edit-2"
-                      size={16}
-                      color={theme.textMuted}
-                    />
-                  </Pressable>
-                  <Pressable
-                    onPress={() => handleDeleteMemory(memory)}
-                    disabled={isRemoving}
-                    hitSlop={8}
-                    style={({ pressed }) => [
-                      styles.conversationActionButton,
-                      { backgroundColor: theme.backgroundSecondary },
-                      pressed && { opacity: 0.6 },
-                      isRemoving && { opacity: 0.5 },
-                    ]}
-                    testID={`profile-memory-remove-${memory.id}`}
-                    accessibilityRole="button"
-                    accessibilityLabel={t("profile.memories.removeA11y")}
-                  >
-                    {isRemoving ? (
-                      <ActivityIndicator
-                        size="small"
-                        color={theme.textMuted}
-                      />
-                    ) : (
+                    <View style={styles.memoryContent}>
+                      <Text
+                        style={[styles.memoryText, { color: theme.text }]}
+                        testID={`profile-memory-text-${memory.id}`}
+                      >
+                        {memory.text}
+                      </Text>
+                      {source && sourceDateLabel ? (
+                        <Pressable
+                          onPress={() => handleOpenMemorySource(memory)}
+                          hitSlop={6}
+                          style={({ pressed }) => [
+                            styles.memorySourceLink,
+                            pressed && { opacity: 0.6 },
+                          ]}
+                          testID={`profile-memory-source-${memory.id}`}
+                          accessibilityRole="link"
+                          accessibilityLabel={t(
+                            "profile.memories.sourceA11y",
+                            { date: sourceDateLabel },
+                          )}
+                        >
+                          <Text
+                            style={[
+                              styles.memorySourceText,
+                              { color: theme.textMuted },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {t("profile.memories.fromChatOn", {
+                              date: sourceDateLabel,
+                            })}
+                          </Text>
+                          <Feather
+                            name="chevron-right"
+                            size={14}
+                            color={theme.textMuted}
+                          />
+                        </Pressable>
+                      ) : null}
+                    </View>
+                    <Pressable
+                      onPress={() => requestEditMemory(memory)}
+                      disabled={isRemoving}
+                      hitSlop={8}
+                      style={({ pressed }) => [
+                        styles.conversationActionButton,
+                        { backgroundColor: theme.backgroundSecondary },
+                        pressed && { opacity: 0.6 },
+                        isRemoving && { opacity: 0.5 },
+                      ]}
+                      testID={`profile-memory-edit-${memory.id}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={t("profile.memories.editA11y")}
+                    >
                       <Feather
-                        name="x"
+                        name="edit-2"
                         size={16}
                         color={theme.textMuted}
                       />
-                    )}
-                  </Pressable>
-                </View>
-              );
-            })}
-          </View>
-        ) : (
-          <View style={styles.emptyContainer} testID="profile-memories-empty">
-            <Text style={[styles.errorText, { color: theme.textMuted }]}>
-              {t("profile.memories.empty")}
-            </Text>
-          </View>
-        )}
+                    </Pressable>
+                    <Pressable
+                      onPress={() => handleDeleteMemory(memory)}
+                      disabled={isRemoving}
+                      hitSlop={8}
+                      style={({ pressed }) => [
+                        styles.conversationActionButton,
+                        { backgroundColor: theme.backgroundSecondary },
+                        pressed && { opacity: 0.6 },
+                        isRemoving && { opacity: 0.5 },
+                      ]}
+                      testID={`profile-memory-remove-${memory.id}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={t("profile.memories.removeA11y")}
+                    >
+                      {isRemoving ? (
+                        <ActivityIndicator
+                          size="small"
+                          color={theme.textMuted}
+                        />
+                      ) : (
+                        <Feather
+                          name="x"
+                          size={16}
+                          color={theme.textMuted}
+                        />
+                      )}
+                    </Pressable>
+                  </View>
+                );
+              })}
+            </View>
+          ) : (
+            <View style={styles.emptyContainer} testID="profile-memories-empty">
+              <Text style={[styles.errorText, { color: theme.textMuted }]}>
+                {t("profile.memories.empty")}
+              </Text>
+            </View>
+          )}
 
-        <Text
-          style={[styles.memoriesPrivacyText, { color: theme.textMuted }]}
-        >
-          {t("profile.memories.privacy")}
-        </Text>
-      </Card>
+          <Text
+            style={[styles.memoriesPrivacyText, { color: theme.textMuted }]}
+          >
+            {t("profile.memories.privacy")}
+          </Text>
+        </Card>
+      ) : null}
 
-      <Card elevation={1} style={styles.moodCard}>
-        <ThemedText type="h4" style={styles.cardTitle}>
-          {t("profile.mood.title")}
-        </ThemedText>
-        <ThemedText
-          type="small"
-          style={[styles.cardDescription, { color: theme.textMuted }]}
-        >
-          {t("profile.mood.subtitle")}
-        </ThemedText>
+      {AI_CHAT_ENABLED ? (
+        <Card elevation={1} style={styles.moodCard}>
+          <ThemedText type="h4" style={styles.cardTitle}>
+            {t("profile.mood.title")}
+          </ThemedText>
+          <ThemedText
+            type="small"
+            style={[styles.cardDescription, { color: theme.textMuted }]}
+          >
+            {t("profile.mood.subtitle")}
+          </ThemedText>
 
-        {moodLoading ? (
-          <View style={styles.loadingContainer} testID="profile-mood-loading">
-            <ActivityIndicator color={theme.orbPrimary} />
-          </View>
-        ) : moodError ? (
-          <View style={styles.errorContainer} testID="profile-mood-error">
-            <Text style={[styles.errorText, { color: theme.textMuted }]}>
-              {moodError}
-            </Text>
-          </View>
-        ) : moodEntries && moodEntries.length > 0 ? (
-          (() => {
-            // Use seven device-local calendar dates, even across DST.
-            // Keep the latest check-in for each date, independent of API
-            // ordering. Empty days are dots, never a misleading zero score.
-            const buckets = moodCalendarBuckets(moodEntries, calendarNow);
+          {moodLoading ? (
+            <View style={styles.loadingContainer} testID="profile-mood-loading">
+              <ActivityIndicator color={theme.orbPrimary} />
+            </View>
+          ) : moodError ? (
+            <View style={styles.errorContainer} testID="profile-mood-error">
+              <Text style={[styles.errorText, { color: theme.textMuted }]}>
+                {moodError}
+              </Text>
+            </View>
+          ) : moodEntries && moodEntries.length > 0 ? (
+            (() => {
+              // Use seven device-local calendar dates, even across DST.
+              // Keep the latest check-in for each date, independent of API
+              // ordering. Empty days are dots, never a misleading zero score.
+              const buckets = moodCalendarBuckets(moodEntries, calendarNow);
 
-            const inBucket = buckets
-              .map((b) => b.entry)
-              .filter((e): e is MoodEntry => e != null);
-            const avg = inBucket.length
-              ? inBucket.reduce((sum, e) => sum + e.score, 0) / inBucket.length
-              : 0;
-            const mostRecent = inBucket[inBucket.length - 1] ?? null;
+              const inBucket = buckets
+                .map((b) => b.entry)
+                .filter((e): e is MoodEntry => e != null);
+              const avg = inBucket.length
+                ? inBucket.reduce((sum, e) => sum + e.score, 0) / inBucket.length
+                : 0;
+              const mostRecent = inBucket[inBucket.length - 1] ?? null;
 
-            return (
-              <View testID="profile-mood-content">
-                <View style={styles.moodChart}>
-                  {buckets.map((bucket, idx) => {
-                    const score = bucket.entry?.score ?? null;
-                    // Dot size scales smoothly with score 1→5 (12px → 28px).
-                    const size = score ? 12 + (score - 1) * 4 : 6;
-                    const isEmpty = score == null;
-                    return (
-                      <View
-                        key={idx}
-                        style={styles.moodDayCol}
-                        testID={`profile-mood-day-${idx}`}
-                        accessibilityLabel={`${bucket.isToday ? `${t("time.today")}, ` : ""}${formatFullDate(bucket.key, locale)}${score ? `: ${score}/5` : ""}`}
-                      >
-                        <View style={styles.moodDotSlot}>
-                          <View
-                            style={[
-                              styles.moodDot,
-                              {
-                                width: size,
-                                height: size,
-                                borderRadius: size / 2,
-                                backgroundColor: isEmpty
-                                  ? "transparent"
-                                  : theme.orbPrimary,
-                                borderColor: isEmpty
-                                  ? theme.textMuted
-                                  : "transparent",
-                                borderWidth: isEmpty ? 1 : 0,
-                                opacity: isEmpty ? 0.35 : 0.85,
-                              },
-                            ]}
-                          />
-                        </View>
-                        <Text
-                          style={[
-                            styles.moodDayLabel,
-                            { color: bucket.isToday ? theme.orbPrimary : theme.textMuted },
-                          ]}
+              return (
+                <View testID="profile-mood-content">
+                  <View style={styles.moodChart}>
+                    {buckets.map((bucket, idx) => {
+                      const score = bucket.entry?.score ?? null;
+                      // Dot size scales smoothly with score 1→5 (12px → 28px).
+                      const size = score ? 12 + (score - 1) * 4 : 6;
+                      const isEmpty = score == null;
+                      return (
+                        <View
+                          key={idx}
+                          style={styles.moodDayCol}
+                          testID={`profile-mood-day-${idx}`}
+                          accessibilityLabel={`${bucket.isToday ? `${t("time.today")}, ` : ""}${formatFullDate(bucket.key, locale)}${score ? `: ${score}/5` : ""}`}
                         >
-                          {bucket.isToday
-                            ? t("time.today")
-                            : bucket.date.toLocaleDateString(locale, { weekday: "short" })}
-                        </Text>
-                      </View>
-                    );
-                  })}
-                </View>
+                          <View style={styles.moodDotSlot}>
+                            <View
+                              style={[
+                                styles.moodDot,
+                                {
+                                  width: size,
+                                  height: size,
+                                  borderRadius: size / 2,
+                                  backgroundColor: isEmpty
+                                    ? "transparent"
+                                    : theme.orbPrimary,
+                                  borderColor: isEmpty
+                                    ? theme.textMuted
+                                    : "transparent",
+                                  borderWidth: isEmpty ? 1 : 0,
+                                  opacity: isEmpty ? 0.35 : 0.85,
+                                },
+                              ]}
+                            />
+                          </View>
+                          <Text
+                            style={[
+                              styles.moodDayLabel,
+                              { color: bucket.isToday ? theme.orbPrimary : theme.textMuted },
+                            ]}
+                          >
+                            {bucket.isToday
+                              ? t("time.today")
+                              : bucket.date.toLocaleDateString(locale, { weekday: "short" })}
+                          </Text>
+                        </View>
+                      );
+                    })}
+                  </View>
 
-                {inBucket.length > 0 ? (
-                  <View
-                    style={[
-                      styles.moodSummaryRow,
-                      { borderTopColor: theme.backgroundSecondary },
-                    ]}
-                  >
-                    <View style={styles.moodSummaryBlock}>
-                      <Text
-                        style={[
-                          styles.moodSummaryLabel,
-                          { color: theme.textMuted },
-                        ]}
-                      >
-                        {t("profile.mood.average")}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.moodSummaryValue,
-                          { color: theme.text },
-                        ]}
-                        testID="profile-mood-average"
-                      >
-                        {t("profile.mood.averageValue", { value: avg.toFixed(1) })}
-                      </Text>
-                    </View>
+                  {inBucket.length > 0 ? (
                     <View
                       style={[
-                        styles.moodSummaryDivider,
-                        { backgroundColor: theme.backgroundSecondary },
+                        styles.moodSummaryRow,
+                        { borderTopColor: theme.backgroundSecondary },
                       ]}
-                    />
-                    <View style={styles.moodSummaryBlock}>
-                      <Text
+                    >
+                      <View style={styles.moodSummaryBlock}>
+                        <Text
+                          style={[
+                            styles.moodSummaryLabel,
+                            { color: theme.textMuted },
+                          ]}
+                        >
+                          {t("profile.mood.average")}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.moodSummaryValue,
+                            { color: theme.text },
+                          ]}
+                          testID="profile-mood-average"
+                        >
+                          {t("profile.mood.averageValue", { value: avg.toFixed(1) })}
+                        </Text>
+                      </View>
+                      <View
                         style={[
-                          styles.moodSummaryLabel,
-                          { color: theme.textMuted },
+                          styles.moodSummaryDivider,
+                          { backgroundColor: theme.backgroundSecondary },
                         ]}
-                      >
-                        {t("profile.mood.mostRecent")}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.moodSummaryValue,
-                          { color: theme.text },
-                        ]}
-                        testID="profile-mood-most-recent"
-                      >
-                        {mostRecent
-                          ? t(`profile.mood.labels.${mostRecent.score}`)
-                          : t("profile.mood.noEntry")}
-                      </Text>
+                      />
+                      <View style={styles.moodSummaryBlock}>
+                        <Text
+                          style={[
+                            styles.moodSummaryLabel,
+                            { color: theme.textMuted },
+                          ]}
+                        >
+                          {t("profile.mood.mostRecent")}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.moodSummaryValue,
+                            { color: theme.text },
+                          ]}
+                          testID="profile-mood-most-recent"
+                        >
+                          {mostRecent
+                            ? t(`profile.mood.labels.${mostRecent.score}`)
+                            : t("profile.mood.noEntry")}
+                        </Text>
+                      </View>
                     </View>
-                  </View>
-                ) : null}
-              </View>
-            );
-          })()
-        ) : (
-          <View style={styles.emptyContainer} testID="profile-mood-empty">
-            <Text style={[styles.errorText, { color: theme.textMuted }]}>
-              {t("profile.mood.emptyExpanded")}
-            </Text>
-          </View>
-        )}
-      </Card>
+                  ) : null}
+                </View>
+              );
+            })()
+          ) : (
+            <View style={styles.emptyContainer} testID="profile-mood-empty">
+              <Text style={[styles.errorText, { color: theme.textMuted }]}>
+                {t("profile.mood.emptyExpanded")}
+              </Text>
+            </View>
+          )}
+        </Card>
+      ) : null}
 
-      {(() => {
+      {AI_CHAT_ENABLED && (() => {
         // Pull reflections out of the already-loaded conversations list so
         // we don't need a separate endpoint. Show at most the 5 most
         // recent — the list is already sorted by last-activity desc.
@@ -3962,330 +3977,334 @@ export default function ProfileScreen({
         );
       })()}
 
-      <Card elevation={1} style={styles.inviteCard} testID="profile-invite-card">
-        <ThemedText type="h4" style={styles.cardTitle}>
-          Invite a friend, share a free week
-        </ThemedText>
-        <ThemedText
-          type="small"
-          style={[styles.cardDescription, { color: theme.textMuted }]}
-        >
-          When a friend signs up with your code, you both get a week of
-          unlimited reflection on us.
-        </ThemedText>
+      {AI_CHAT_ENABLED ? (
+        <Card elevation={1} style={styles.inviteCard} testID="profile-invite-card">
+          <ThemedText type="h4" style={styles.cardTitle}>
+            Invite a friend, share a free week
+          </ThemedText>
+          <ThemedText
+            type="small"
+            style={[styles.cardDescription, { color: theme.textMuted }]}
+          >
+            When a friend signs up with your code, you both get a week of
+            unlimited reflection on us.
+          </ThemedText>
 
-        {referralLoading ? (
-          <View
-            style={styles.loadingContainer}
-            testID="profile-invite-loading"
-          >
-            <ActivityIndicator color={theme.orbPrimary} />
-          </View>
-        ) : referralError ? (
-          <View
-            style={styles.errorContainer}
-            testID="profile-invite-error"
-          >
-            <Text style={[styles.errorText, { color: theme.textMuted }]}>
-              {referralError}
-            </Text>
-            <Pressable
-              onPress={() => loadReferral()}
-              style={({ pressed }) => [
-                styles.personalizationRetry,
-                { opacity: pressed ? 0.6 : 1 },
-              ]}
-              testID="profile-invite-retry"
+          {referralLoading ? (
+            <View
+              style={styles.loadingContainer}
+              testID="profile-invite-loading"
             >
-              <Text
-                style={[
-                  styles.personalizationRetryText,
-                  { color: theme.orbPrimary },
-                ]}
-              >
-                Retry
+              <ActivityIndicator color={theme.orbPrimary} />
+            </View>
+          ) : referralError ? (
+            <View
+              style={styles.errorContainer}
+              testID="profile-invite-error"
+            >
+              <Text style={[styles.errorText, { color: theme.textMuted }]}>
+                {referralError}
               </Text>
-            </Pressable>
-          </View>
-        ) : referral ? (
-          <View>
-            {referral.activeCredit ? (
-              <View
-                style={[
-                  styles.inviteCreditBanner,
-                  {
-                    backgroundColor: theme.backgroundSecondary,
-                    borderColor: theme.orbPrimary,
-                  },
+              <Pressable
+                onPress={() => loadReferral()}
+                style={({ pressed }) => [
+                  styles.personalizationRetry,
+                  { opacity: pressed ? 0.6 : 1 },
                 ]}
-                testID="profile-invite-credit-banner"
+                testID="profile-invite-retry"
               >
-                <Feather
-                  name="gift"
-                  size={14}
-                  color={theme.orbPrimary}
-                />
                 <Text
                   style={[
-                    styles.inviteCreditText,
-                    { color: theme.text },
+                    styles.personalizationRetryText,
+                    { color: theme.orbPrimary },
                   ]}
-                  testID="text-invite-credit"
                 >
-                  Free week active until{" "}
-                  {new Date(referral.activeCredit.endsAt).toLocaleDateString(
-                    undefined,
-                    { month: "short", day: "numeric" },
-                  )}
+                  Retry
                 </Text>
-              </View>
-            ) : null}
-
-            <View
-              style={[
-                styles.inviteCodeBox,
-                {
-                  backgroundColor: theme.backgroundSecondary,
-                  borderColor: theme.backgroundSecondary,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.inviteCodeLabel,
-                  { color: theme.textMuted },
-                ]}
-              >
-                Your code
-              </Text>
-              <Text
-                style={[styles.inviteCode, { color: theme.text }]}
-                testID="text-referral-code"
-                selectable
-              >
-                {referral.code.toUpperCase()}
-              </Text>
+              </Pressable>
             </View>
-
-            <Pressable
-              onPress={handleShareInvite}
-              disabled={shareInFlight}
-              style={({ pressed }) => [
-                styles.inviteShareButton,
-                {
-                  backgroundColor: theme.orbPrimary,
-                  opacity: pressed ? 0.85 : shareInFlight ? 0.7 : 1,
-                },
-              ]}
-              testID="button-invite-share"
-              accessibilityRole="button"
-              accessibilityLabel="Share invite link"
-            >
-              {shareInFlight ? (
-                <ActivityIndicator color="#fff" size="small" />
-              ) : (
-                <>
-                  <Feather name="share-2" size={16} color="#fff" />
-                  <Text style={styles.inviteShareButtonText}>
-                    Share invite
-                  </Text>
-                </>
-              )}
-            </Pressable>
-
-            {shareError ? (
-              <Text
-                style={[
-                  styles.errorText,
-                  { color: theme.textMuted, marginTop: Spacing.sm },
-                ]}
-                testID="text-invite-share-error"
-              >
-                {shareError}
-              </Text>
-            ) : null}
-
-            <Text
-              style={[
-                styles.inviteCounter,
-                { color: theme.textMuted },
-              ]}
-              testID="text-referrals-count"
-            >
-              {referral.joinedCount === 0
-                ? "No friends have joined yet."
-                : referral.joinedCount === 1
-                  ? "1 friend has joined."
-                  : `${referral.joinedCount} friends have joined.`}
-            </Text>
-          </View>
-        ) : null}
-      </Card>
-
-      <Card elevation={1} style={styles.conversationsCard}>
-        <ThemedText type="h4" style={styles.cardTitle}>
-          {t("profile.conversations.title")}
-        </ThemedText>
-        <ThemedText
-          type="small"
-          style={[styles.cardDescription, { color: theme.textMuted }]}
-        >
-          {t("profile.conversations.subtitle")}
-        </ThemedText>
-
-        {conversationsLoading ? (
-          <View
-            style={styles.loadingContainer}
-            testID="profile-conversations-loading"
-          >
-            <ActivityIndicator color={theme.orbPrimary} />
-          </View>
-        ) : conversationsError ? (
-          <View
-            style={styles.errorContainer}
-            testID="profile-conversations-error"
-          >
-            <Text style={[styles.errorText, { color: theme.textMuted }]}>
-              {conversationsError}
-            </Text>
-          </View>
-        ) : conversations && conversations.length > 0 ? (
-          <View testID="profile-conversations-list">
-            {conversations.map((conversation, index) => {
-              const isLast = index === conversations.length - 1;
-              const preview = conversation.lastMessage?.content?.trim() ?? "";
-              const previewLabel =
-                preview.length > 0 ? preview : t("profile.conversations.noMessages");
-              const stampSource =
-                conversation.lastMessage?.createdAt ?? conversation.createdAt;
-              const rolePrefix =
-                conversation.lastMessage?.role === "assistant"
-                  ? t("profile.conversations.rolePrefix.assistant")
-                  : conversation.lastMessage?.role === "user"
-                    ? t("profile.conversations.rolePrefix.user")
-                    : "";
-              const titleLabel = displayConversationTitle(
-                conversation.title,
-                conversation.createdAt,
-              );
-              return (
+          ) : referral ? (
+            <View>
+              {referral.activeCredit ? (
                 <View
-                  key={conversation.id}
                   style={[
-                    styles.conversationRow,
-                    !isLast && {
-                      borderBottomColor: theme.backgroundSecondary,
-                      borderBottomWidth: StyleSheet.hairlineWidth,
+                    styles.inviteCreditBanner,
+                    {
+                      backgroundColor: theme.backgroundSecondary,
+                      borderColor: theme.orbPrimary,
                     },
                   ]}
+                  testID="profile-invite-credit-banner"
                 >
-                  <Pressable
-                    onPress={() => handleOpenConversation(conversation)}
-                    style={({ pressed }) => [
-                      styles.conversationContent,
-                      pressed && { opacity: 0.6 },
+                  <Feather
+                    name="gift"
+                    size={14}
+                    color={theme.orbPrimary}
+                  />
+                  <Text
+                    style={[
+                      styles.inviteCreditText,
+                      { color: theme.text },
                     ]}
-                    testID={`profile-conversation-row-${conversation.id}`}
-                    accessibilityRole="button"
-                    accessibilityLabel={t("profile.conversations.openA11y", { title: titleLabel })}
+                    testID="text-invite-credit"
                   >
-                    <View style={styles.conversationHeader}>
-                      <Text
-                        style={[
-                          styles.conversationTitle,
-                          { color: theme.text },
-                        ]}
-                        numberOfLines={1}
-                        testID={`profile-conversation-title-${conversation.id}`}
-                      >
-                        {titleLabel}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.conversationTime,
-                          { color: theme.textMuted },
-                        ]}
-                        numberOfLines={1}
-                        testID={`profile-conversation-time-${conversation.id}`}
-                      >
-                        {formatRelativeTime(stampSource, t, locale)}
-                      </Text>
-                    </View>
-                    {conversation.reflectionTakeaway ? (
-                      <Text
-                        style={[
-                          styles.conversationTakeaway,
-                          { color: theme.text },
-                        ]}
-                        numberOfLines={2}
-                        testID={`profile-conversation-takeaway-${conversation.id}`}
-                      >
-                        {conversation.reflectionTakeaway}
-                      </Text>
-                    ) : (
-                      <Text
-                        style={[
-                          styles.conversationPreview,
-                          { color: theme.textMuted },
-                        ]}
-                        numberOfLines={2}
-                        testID={`profile-conversation-preview-${conversation.id}`}
-                      >
-                        {`${rolePrefix}${previewLabel}`}
-                      </Text>
+                    Free week active until{" "}
+                    {new Date(referral.activeCredit.endsAt).toLocaleDateString(
+                      undefined,
+                      { month: "short", day: "numeric" },
                     )}
-                  </Pressable>
-                  <Pressable
-                    onPress={() => requestRenameConversation(conversation)}
-                    hitSlop={8}
-                    style={({ pressed }) => [
-                      styles.conversationActionButton,
-                      { backgroundColor: theme.backgroundSecondary },
-                      pressed && { opacity: 0.6 },
-                    ]}
-                    testID={`profile-conversation-rename-${conversation.id}`}
-                    accessibilityRole="button"
-                    accessibilityLabel={t("profile.conversations.renameA11y", { title: titleLabel })}
-                  >
-                    <Feather
-                      name="edit-2"
-                      size={16}
-                      color={theme.textMuted}
-                    />
-                  </Pressable>
-                  <Pressable
-                    onPress={() => requestDeleteConversation(conversation)}
-                    hitSlop={8}
-                    style={({ pressed }) => [
-                      styles.conversationActionButton,
-                      { backgroundColor: theme.backgroundSecondary },
-                      pressed && { opacity: 0.6 },
-                    ]}
-                    testID={`profile-conversation-delete-${conversation.id}`}
-                    accessibilityRole="button"
-                    accessibilityLabel={t("profile.conversations.deleteA11y", { title: titleLabel })}
-                  >
-                    <Feather
-                      name="trash-2"
-                      size={18}
-                      color={theme.textMuted}
-                    />
-                  </Pressable>
+                  </Text>
                 </View>
-              );
-            })}
-          </View>
-        ) : (
-          <View
-            style={styles.emptyContainer}
-            testID="profile-conversations-empty"
+              ) : null}
+
+              <View
+                style={[
+                  styles.inviteCodeBox,
+                  {
+                    backgroundColor: theme.backgroundSecondary,
+                    borderColor: theme.backgroundSecondary,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.inviteCodeLabel,
+                    { color: theme.textMuted },
+                  ]}
+                >
+                  Your code
+                </Text>
+                <Text
+                  style={[styles.inviteCode, { color: theme.text }]}
+                  testID="text-referral-code"
+                  selectable
+                >
+                  {referral.code.toUpperCase()}
+                </Text>
+              </View>
+
+              <Pressable
+                onPress={handleShareInvite}
+                disabled={shareInFlight}
+                style={({ pressed }) => [
+                  styles.inviteShareButton,
+                  {
+                    backgroundColor: theme.orbPrimary,
+                    opacity: pressed ? 0.85 : shareInFlight ? 0.7 : 1,
+                  },
+                ]}
+                testID="button-invite-share"
+                accessibilityRole="button"
+                accessibilityLabel="Share invite link"
+              >
+                {shareInFlight ? (
+                  <ActivityIndicator color="#fff" size="small" />
+                ) : (
+                  <>
+                    <Feather name="share-2" size={16} color="#fff" />
+                    <Text style={styles.inviteShareButtonText}>
+                      Share invite
+                    </Text>
+                  </>
+                )}
+              </Pressable>
+
+              {shareError ? (
+                <Text
+                  style={[
+                    styles.errorText,
+                    { color: theme.textMuted, marginTop: Spacing.sm },
+                  ]}
+                  testID="text-invite-share-error"
+                >
+                  {shareError}
+                </Text>
+              ) : null}
+
+              <Text
+                style={[
+                  styles.inviteCounter,
+                  { color: theme.textMuted },
+                ]}
+                testID="text-referrals-count"
+              >
+                {referral.joinedCount === 0
+                  ? "No friends have joined yet."
+                  : referral.joinedCount === 1
+                    ? "1 friend has joined."
+                    : `${referral.joinedCount} friends have joined.`}
+              </Text>
+            </View>
+          ) : null}
+        </Card>
+      ) : null}
+
+      {AI_CHAT_ENABLED ? (
+        <Card elevation={1} style={styles.conversationsCard}>
+          <ThemedText type="h4" style={styles.cardTitle}>
+            {t("profile.conversations.title")}
+          </ThemedText>
+          <ThemedText
+            type="small"
+            style={[styles.cardDescription, { color: theme.textMuted }]}
           >
-            <Text style={[styles.errorText, { color: theme.textMuted }]}>
-              {t("profile.conversations.emptyExpanded")}
-            </Text>
-          </View>
-        )}
-      </Card>
+            {t("profile.conversations.subtitle")}
+          </ThemedText>
+
+          {conversationsLoading ? (
+            <View
+              style={styles.loadingContainer}
+              testID="profile-conversations-loading"
+            >
+              <ActivityIndicator color={theme.orbPrimary} />
+            </View>
+          ) : conversationsError ? (
+            <View
+              style={styles.errorContainer}
+              testID="profile-conversations-error"
+            >
+              <Text style={[styles.errorText, { color: theme.textMuted }]}>
+                {conversationsError}
+              </Text>
+            </View>
+          ) : conversations && conversations.length > 0 ? (
+            <View testID="profile-conversations-list">
+              {conversations.map((conversation, index) => {
+                const isLast = index === conversations.length - 1;
+                const preview = conversation.lastMessage?.content?.trim() ?? "";
+                const previewLabel =
+                  preview.length > 0 ? preview : t("profile.conversations.noMessages");
+                const stampSource =
+                  conversation.lastMessage?.createdAt ?? conversation.createdAt;
+                const rolePrefix =
+                  conversation.lastMessage?.role === "assistant"
+                    ? t("profile.conversations.rolePrefix.assistant")
+                    : conversation.lastMessage?.role === "user"
+                      ? t("profile.conversations.rolePrefix.user")
+                      : "";
+                const titleLabel = displayConversationTitle(
+                  conversation.title,
+                  conversation.createdAt,
+                );
+                return (
+                  <View
+                    key={conversation.id}
+                    style={[
+                      styles.conversationRow,
+                      !isLast && {
+                        borderBottomColor: theme.backgroundSecondary,
+                        borderBottomWidth: StyleSheet.hairlineWidth,
+                      },
+                    ]}
+                  >
+                    <Pressable
+                      onPress={() => handleOpenConversation(conversation)}
+                      style={({ pressed }) => [
+                        styles.conversationContent,
+                        pressed && { opacity: 0.6 },
+                      ]}
+                      testID={`profile-conversation-row-${conversation.id}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={t("profile.conversations.openA11y", { title: titleLabel })}
+                    >
+                      <View style={styles.conversationHeader}>
+                        <Text
+                          style={[
+                            styles.conversationTitle,
+                            { color: theme.text },
+                          ]}
+                          numberOfLines={1}
+                          testID={`profile-conversation-title-${conversation.id}`}
+                        >
+                          {titleLabel}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.conversationTime,
+                            { color: theme.textMuted },
+                          ]}
+                          numberOfLines={1}
+                          testID={`profile-conversation-time-${conversation.id}`}
+                        >
+                          {formatRelativeTime(stampSource, t, locale)}
+                        </Text>
+                      </View>
+                      {conversation.reflectionTakeaway ? (
+                        <Text
+                          style={[
+                            styles.conversationTakeaway,
+                            { color: theme.text },
+                          ]}
+                          numberOfLines={2}
+                          testID={`profile-conversation-takeaway-${conversation.id}`}
+                        >
+                          {conversation.reflectionTakeaway}
+                        </Text>
+                      ) : (
+                        <Text
+                          style={[
+                            styles.conversationPreview,
+                            { color: theme.textMuted },
+                          ]}
+                          numberOfLines={2}
+                          testID={`profile-conversation-preview-${conversation.id}`}
+                        >
+                          {`${rolePrefix}${previewLabel}`}
+                        </Text>
+                      )}
+                    </Pressable>
+                    <Pressable
+                      onPress={() => requestRenameConversation(conversation)}
+                      hitSlop={8}
+                      style={({ pressed }) => [
+                        styles.conversationActionButton,
+                        { backgroundColor: theme.backgroundSecondary },
+                        pressed && { opacity: 0.6 },
+                      ]}
+                      testID={`profile-conversation-rename-${conversation.id}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={t("profile.conversations.renameA11y", { title: titleLabel })}
+                    >
+                      <Feather
+                        name="edit-2"
+                        size={16}
+                        color={theme.textMuted}
+                      />
+                    </Pressable>
+                    <Pressable
+                      onPress={() => requestDeleteConversation(conversation)}
+                      hitSlop={8}
+                      style={({ pressed }) => [
+                        styles.conversationActionButton,
+                        { backgroundColor: theme.backgroundSecondary },
+                        pressed && { opacity: 0.6 },
+                      ]}
+                      testID={`profile-conversation-delete-${conversation.id}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={t("profile.conversations.deleteA11y", { title: titleLabel })}
+                    >
+                      <Feather
+                        name="trash-2"
+                        size={18}
+                        color={theme.textMuted}
+                      />
+                    </Pressable>
+                  </View>
+                );
+              })}
+            </View>
+          ) : (
+            <View
+              style={styles.emptyContainer}
+              testID="profile-conversations-empty"
+            >
+              <Text style={[styles.errorText, { color: theme.textMuted }]}>
+                {t("profile.conversations.emptyExpanded")}
+              </Text>
+            </View>
+          )}
+        </Card>
+      ) : null}
 
       <Card elevation={1} style={styles.exportCard}>
         <ThemedText type="h4" style={styles.cardTitle}>

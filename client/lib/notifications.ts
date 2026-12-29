@@ -8,6 +8,7 @@ import {
   TIME_OF_DAY_PATTERN,
   type Language,
 } from "@shared/schema";
+import { AI_CHAT_ENABLED } from "../constants/features";
 
 // Stable identifiers so re-scheduling automatically replaces the prior
 // scheduled notification — Expo cancels by id, no manual cleanup needed.
@@ -210,6 +211,7 @@ export async function scheduleWeeklySummary(
   language: Language | null | undefined,
   copy?: NotificationCopy,
 ): Promise<boolean> {
+  if (!AI_CHAT_ENABLED) return false;
   if (Platform.OS === "web") return false;
   ensureForegroundHandler();
   const { hour, minute } = parseTimeOfDay(time || DEFAULT_WEEKLY_SUMMARY_TIME);

@@ -27,11 +27,13 @@ import {
 } from "@/lib/app-lock";
 import {
   NOTIFICATION_CATEGORIES,
+  cancelWeeklySummary,
   categoryFromResponse,
   configureNotificationsForApp,
   isNotificationsSupported,
 } from "@/lib/notifications";
 import { navigationRef } from "@/lib/navigation-ref";
+import { AI_CHAT_ENABLED } from "@/constants/features";
 
 const STORAGE_KEY_DISCLAIMER = "solence_disclaimer_accepted";
 const STORAGE_KEY_ONBOARDING = "solence_onboarding_complete";
@@ -183,6 +185,8 @@ export default function RootStackNavigator() {
   useEffect(() => {
     if (!isNotificationsSupported()) return;
     configureNotificationsForApp();
+    // A previously scheduled weekly summary would open a hidden screen.
+    if (!AI_CHAT_ENABLED) void cancelWeeklySummary();
 
     const handleResponse = (
       response: Notifications.NotificationResponse | null,
@@ -194,6 +198,7 @@ export default function RootStackNavigator() {
       if (stage !== "main") return;
       const category = categoryFromResponse(response);
       if (
+        AI_CHAT_ENABLED &&
         category === NOTIFICATION_CATEGORIES.weeklySummary &&
         navigationRef.isReady()
       ) {
@@ -409,45 +414,47 @@ export default function RootStackNavigator() {
           <MainTabNavigator authToken={authToken} onSignOut={handleSignOut} />
         )}
       </Stack.Screen>
-      <Stack.Screen
-        name="Upgrade"
-        component={UpgradeScreen}
-        options={{
-          headerShown: false,
-          presentation: "modal",
-          animation: "slide_from_bottom",
-          gestureEnabled: true,
-        }}
-      />
-      <Stack.Screen
-        name="ConversationDetail"
-        component={ConversationDetailScreen}
-        options={{
-          title: t("conversationDetail.header"),
-        }}
-      />
-      <Stack.Screen
-        name="Breathing"
-        component={BreathingScreen}
-        options={{
-          headerShown: false,
-          presentation: "modal",
-          animation: "slide_from_bottom",
-          gestureEnabled: true,
-        }}
-      />
-      <Stack.Screen
-        name="WeeklySummary"
-        component={WeeklySummaryScreen}
-        options={{
-          title: t("weeklySummary.header"),
-        }}
-      />
-      <Stack.Screen
-        name="LiveVoice"
-        component={LiveVoiceScreen}
-        options={{ title: "Live voice" }}
-      />
+      {AI_CHAT_ENABLED ? <>
+        <Stack.Screen
+          name="Upgrade"
+          component={UpgradeScreen}
+          options={{
+            headerShown: false,
+            presentation: "modal",
+            animation: "slide_from_bottom",
+            gestureEnabled: true,
+          }}
+        />
+        <Stack.Screen
+          name="ConversationDetail"
+          component={ConversationDetailScreen}
+          options={{
+            title: t("conversationDetail.header"),
+          }}
+        />
+        <Stack.Screen
+          name="Breathing"
+          component={BreathingScreen}
+          options={{
+            headerShown: false,
+            presentation: "modal",
+            animation: "slide_from_bottom",
+            gestureEnabled: true,
+          }}
+        />
+        <Stack.Screen
+          name="WeeklySummary"
+          component={WeeklySummaryScreen}
+          options={{
+            title: t("weeklySummary.header"),
+          }}
+        />
+        <Stack.Screen
+          name="LiveVoice"
+          component={LiveVoiceScreen}
+          options={{ title: "Live voice" }}
+        />
+      </> : null}
       <Stack.Screen
         name="Legal"
         options={{

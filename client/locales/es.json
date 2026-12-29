@@ -1,4 +1,11 @@
 {
+  "therapyHome": {
+    "tab": "Inicio",
+    "body": "Tu compañero de terapia está en camino.",
+    "welcome": "Un espacio tranquilo y privado para acompañar tu terapia.",
+    "nameSubtitle": "Solo un nombre o un apodo.",
+    "languageSubtitle": "Elige el idioma de la app."
+  },
   "liveVoice": {
     "entry": "Habla con Solence",
     "freeBadge": "SOLENCE · VOZ EN VIVO",
