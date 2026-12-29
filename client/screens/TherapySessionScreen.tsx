@@ -191,6 +191,11 @@ export default function TherapySessionScreen({ route, navigation }: Props) {
               .filter(Boolean).join(" · ")}
           </Text>
           {showCrisis && containsCrisisLanguage(session.sourceText) ? <CrisisBanner onDismiss={() => setShowCrisis(false)} /> : null}
+          {session.sourceText && !working ? (
+            <View style={styles.section}>
+              <Button label={t("therapy.talk")} onPress={() => navigation.navigate("TherapyTalk", { id })} testID="session-talk" />
+            </View>
+          ) : null}
           {working ? (
             <View style={styles.section}>
               <ActivityIndicator color={theme.orbPrimary} />

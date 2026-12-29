@@ -72,6 +72,7 @@ import { embedTextWithTimeout, embedTexts, cosineSimilarity } from "./embeddings
 import { registerRealtimeRoutes } from "./realtime";
 import { liveAllowanceStore } from "./live-allowance";
 import { registerTherapyRoutes } from "./therapy";
+import { buildSessionTalkContext } from "./therapy-talk";
 
 const audioBodyParser = express.json({ limit: "50mb" });
 
@@ -1277,10 +1278,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await generateAndPersistReflection(conversationId, language === "es" ? "es" : "en");
     },
     requireAuth,
-    loadContext: async (userId, requestedConversationId) => {
+    loadContext: async (userId, requestedConversationId, therapySessionId) => {
       const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
       if (!userRow) throw new Error("Please sign in again.");
       const prefs = serializePreferences(userRow);
+      if (therapySessionId !== undefined) {
+        return {
+          conversationId: null,
+          instructions: SOLENCE_SYSTEM_PROMPT + await buildSessionTalkContext(userId, therapySessionId),
+          language: prefs.language ?? "en", voice: prefs.voice ?? DEFAULT_VOICE,
+        };
+      }
       let conversationId: number;
       if (requestedConversationId !== undefined) {
         const [owned] = await db.select().from(conversations).where(and(

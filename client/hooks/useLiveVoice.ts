@@ -7,7 +7,7 @@ import { realtimeTranscript, type LiveVoiceTurn } from "@shared/realtime";
 
 type State = "idle" | "connecting" | "listening" | "thinking" | "speaking" | "stopping";
 
-export function useLiveVoice(conversationId?: number) {
+export function useLiveVoice(conversationId?: number, therapySessionId?: number) {
   const [state, setState] = useState<State>("idle");
   const [error, setError] = useState("");
   const [turns, setTurns] = useState<LiveVoiceTurn[]>([]);
@@ -50,8 +50,8 @@ export function useLiveVoice(conversationId?: number) {
         } finally { clearTimeout(timeout); }
         if (!response.ok) throw new Error("The microphone is off, but saving could not be confirmed. Your transcript is still shown below.");
         const result = await response.json();
-        if (result.saveError) throw new Error("Some turns could not be saved. Your transcript is still shown below.");
-        if (result.usageError && mounted.current) {
+        if (result.saveError && !therapySessionId) throw new Error("Some turns could not be saved. Your transcript is still shown below.");
+        if (result.usageError && mounted.current && !therapySessionId) {
           setError("Your chat was saved, but usage tracking may be incomplete. Check the usage panel before relying on its estimate.");
         }
         await queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
@@ -65,7 +65,7 @@ export function useLiveVoice(conversationId?: number) {
         if (mounted.current) { setState("idle"); setMuted(false); }
       }
     }
-  }, []);
+  }, [therapySessionId]);
   stopRef.current = stop;
 
   const start = useCallback(async () => {
@@ -121,7 +121,8 @@ export function useLiveVoice(conversationId?: number) {
       const response = await fetch(`${getApiUrl()}/api/chat/realtime`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ sdp: offer, ...(conversationId ? { conversationId } : {}) }),
+        body: JSON.stringify({ sdp: offer, ...(conversationId ? { conversationId } : {}),
+          ...(therapySessionId ? { therapySessionId } : {}) }),
         signal: abort.signal,
       });
       const result = await response.json();
@@ -157,7 +158,7 @@ export function useLiveVoice(conversationId?: number) {
         if (mounted.current) { setState("idle"); setMuted(false); }
       }
     }
-  }, [conversationId]);
+  }, [conversationId, therapySessionId]);
 
   useEffect(() => {
     mounted.current = true;

@@ -6,12 +6,13 @@ import { startLiveProviderCall, hangupLiveProviderCall, type LiveProviderStart, 
 import { createLiveUsageTracker, type LiveUsageStore, type LiveUsageRecord } from "./realtime-usage";
 import type { LiveAllowanceStore } from "./live-allowance";
 
-type Context = { conversationId: number; instructions: string; language: string; voice: string };
+// A null conversation means nothing said on the call is stored.
+type Context = { conversationId: number | null; instructions: string; language: string; voice: string };
 type Options = {
   requireAuth: RequestHandler;
   hasUnlimited: (userId: string) => Promise<boolean>;
   allowanceStore?: LiveAllowanceStore;
-  loadContext: (userId: string, conversationId?: number) => Promise<Context>;
+  loadContext: (userId: string, conversationId?: number, therapySessionId?: number) => Promise<Context>;
   persistTurn: (conversationId: number, turn: LiveVoiceTurn, createdAt: Date, messageId?: number) => Promise<number>;
   startCall?: LiveProviderStart;
   hangupCall?: (providerCallId: string) => Promise<void>;
@@ -22,11 +23,12 @@ type Options = {
 const input = z.object({
   sdp: z.string().min(20).max(64000).refine((s) => s.startsWith("v=0"), "Invalid SDP offer"),
   conversationId: z.number().int().positive().optional(),
+  therapySessionId: z.number().int().positive().max(2147483647).optional(),
 });
 
 export function registerRealtimeRoutes(app: Express, options: Options) {
   const active = new Map<string, {
-    userId: string; conversationId: number; call?: LiveProviderCall;
+    userId: string; conversationId: number | null; call?: LiveProviderCall;
     callPromise?: Promise<LiveProviderCall>; ending?: Promise<void>;
     queue: Promise<void>; seen: Set<string>; saved: number; saveError: boolean;
     ended: boolean; timer?: ReturnType<typeof setTimeout>;
@@ -76,9 +78,9 @@ export function registerRealtimeRoutes(app: Express, options: Options) {
       if (session.usageError) session.record.status = "tracking_error";
       await saveUsage(session).catch(() => { session.usageError = true; });
       await options.allowanceStore?.finish(id, session.record.endedAt!, {
-        saved: session.saved, saveError: session.saveError, usageError: session.usageError, conversationId: session.conversationId,
+        saved: session.saved, saveError: session.saveError, usageError: session.usageError, conversationId: session.conversationId ?? 0,
       }).catch(() => { session.usageError = true; });
-      if (session.saved >= 2 && !session.saveError && options.finalizeConversation) {
+      if (session.conversationId !== null && session.saved >= 2 && !session.saveError && options.finalizeConversation) {
         void options.finalizeConversation(session.conversationId, session.language).catch(() => {
           console.error("Live voice reflection generation failed; history backfill can retry.");
         });
@@ -129,7 +131,7 @@ export function registerRealtimeRoutes(app: Express, options: Options) {
       id = randomUUID();
       const allowance = options.allowanceStore ? await options.allowanceStore.reserve(userId, id) : undefined;
       reserved = !!allowance;
-      const ctx = await options.loadContext(userId, parsed.data.conversationId);
+      const ctx = await options.loadContext(userId, parsed.data.conversationId, parsed.data.therapySessionId);
       if (disconnected) {
         if (reserved) await options.allowanceStore!.finish(id, new Date());
         return;
@@ -167,10 +169,12 @@ export function registerRealtimeRoutes(app: Express, options: Options) {
           : realtimeTranscript(event);
         if (!turn || (session.seen.has(turn.id) && !wasTruncated)) return;
         session.seen.add(turn.id);
+        const { conversationId } = ctx;
+        if (conversationId === null) return;
         session.queue = session.queue.then(async () => {
           try {
             const messageId = messageIds.get(turn.id);
-            const savedId = await options.persistTurn(ctx.conversationId, {
+            const savedId = await options.persistTurn(conversationId, {
               ...turn, text: truncated.has(turn.id) ? "[Response interrupted by the user.]" : turn.text,
             }, createdTimes.get(turn.id) ?? new Date(), messageId);
             messageIds.set(turn.id, savedId);
@@ -237,7 +241,7 @@ export function registerRealtimeRoutes(app: Express, options: Options) {
       res.status(404).json({ error: "Live call not found." }); return;
     }
     await end(id);
-    res.json({ saved: session.saved, saveError: session.saveError, conversationId: session.conversationId,
+    res.json({ saved: session.saved, saveError: session.saveError, conversationId: session.conversationId ?? 0,
       usageError: session.usageError });
   });
 }
