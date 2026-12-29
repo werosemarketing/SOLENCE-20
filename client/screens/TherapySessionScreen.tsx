@@ -11,6 +11,7 @@ import { FontFamily, Spacing } from "@/constants/theme";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CrisisBanner } from "@/components/CrisisBanner";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
+import { TalkMic } from "@/components/TalkMic";
 import { Button, Field } from "@/components/TherapyUI";
 import { containsCrisisLanguage } from "@/lib/rating";
 import { queryClient } from "@/lib/query-client";
@@ -147,12 +148,16 @@ export default function TherapySessionScreen({ route, navigation }: Props) {
     ? session.sourceText.split("\n").filter((l) => !needle || l.toLowerCase().includes(needle))
     : [];
 
+  const canTalk = !!session?.sourceText && !working && !draft;
+
   return (
+    <View style={[styles.flex, { backgroundColor: theme.backgroundRoot }]}>
     <KeyboardAwareScrollViewCompat
       style={{ flex: 1, backgroundColor: theme.backgroundRoot }}
       contentContainerStyle={{
         paddingTop: headerHeight + Spacing.lg,
-        paddingBottom: insets.bottom + Spacing["3xl"],
+        // Room to scroll the last control clear of the floating microphone.
+        paddingBottom: insets.bottom + Spacing["3xl"] + (canTalk ? 80 : 0),
         paddingHorizontal: Spacing.lg,
       }}
       testID="screen-therapy-session"
@@ -191,11 +196,6 @@ export default function TherapySessionScreen({ route, navigation }: Props) {
               .filter(Boolean).join(" · ")}
           </Text>
           {showCrisis && containsCrisisLanguage(session.sourceText) ? <CrisisBanner onDismiss={() => setShowCrisis(false)} /> : null}
-          {session.sourceText && !working ? (
-            <View style={styles.section}>
-              <Button label={t("therapy.talk")} onPress={() => navigation.navigate("TherapyTalk", { id })} testID="session-talk" />
-            </View>
-          ) : null}
           {working ? (
             <View style={styles.section}>
               <ActivityIndicator color={theme.orbPrimary} />
@@ -317,6 +317,8 @@ export default function TherapySessionScreen({ route, navigation }: Props) {
         onCancel={() => setConfirming(false)}
       />
     </KeyboardAwareScrollViewCompat>
+    {canTalk ? <TalkMic key={id} sessionId={id} /> : null}
+    </View>
   );
 }
 
