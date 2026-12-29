@@ -7,6 +7,8 @@ import { Platform, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 import SolenceScreen from "@/screens/SolenceScreen";
 import TherapyHomeScreen from "@/screens/TherapyHomeScreen";
+import TherapySessionsScreen from "@/screens/TherapySessionsScreen";
+import JournalScreen from "@/screens/JournalScreen";
 import ProfileStackNavigator, {
   type ProfileStackParamList,
 } from "@/navigation/ProfileStackNavigator";
@@ -21,6 +23,8 @@ export type MainTabParamList = {
         breathingStarter?: string;
       }
     | undefined;
+  SessionsTab: undefined;
+  JournalTab: undefined;
   ProfileTab: NavigatorScreenParams<ProfileStackParamList> | undefined;
 };
 
@@ -82,12 +86,30 @@ export default function MainTabNavigator({
           />
         )}
       </Tab.Screen>
+      {!AI_CHAT_ENABLED ? <>
+        <Tab.Screen
+          name="SessionsTab"
+          component={TherapySessionsScreen}
+          options={{
+            title: t("therapy.sessionsTab"),
+            tabBarIcon: ({ color, size }) => <Feather name="calendar" size={size} color={color} />,
+          }}
+        />
+        <Tab.Screen
+          name="JournalTab"
+          component={JournalScreen}
+          options={{
+            title: t("therapy.journalTab"),
+            tabBarIcon: ({ color, size }) => <Feather name="book-open" size={size} color={color} />,
+          }}
+        />
+      </> : null}
       <Tab.Screen
         name="ProfileTab"
         options={{
-          title: t("profile.header"),
+          title: AI_CHAT_ENABLED ? t("profile.header") : t("therapy.progressTab"),
           tabBarIcon: ({ color, size }) => (
-            <Feather name="user" size={size} color={color} />
+            <Feather name={AI_CHAT_ENABLED ? "user" : "bar-chart-2"} size={size} color={color} />
           ),
         }}
       >

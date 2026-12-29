@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import ProfileScreen from "@/screens/ProfileScreen";
 import { useScreenOptions } from "@/hooks/useScreenOptions";
+import { AI_CHAT_ENABLED } from "@/constants/features";
 
 export type ProfileStackParamList = {
   Profile: undefined;
@@ -24,7 +25,7 @@ export default function ProfileStackNavigator({
       <Stack.Screen
         name="Profile"
         options={{
-          title: t("profile.header"),
+          title: AI_CHAT_ENABLED ? t("profile.header") : t("therapy.progressTab"),
         }}
       >
         {() => <ProfileScreen onSignOut={onSignOut} />}

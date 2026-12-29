@@ -396,3 +396,44 @@ export const userMemories = pgTable(
 );
 
 export type UserMemory = typeof userMemories.$inferSelect;
+
+// ── Therapy companion ──────────────────────────────────────────────────────
+// Everything here is private user content and cascades with the account.
+export const therapySessions = pgTable("therapy_sessions", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: text("title").notNull().default(""),
+  sessionDate: text("session_date").notNull(),
+  durationMinutes: integer("duration_minutes"),
+  inputType: text("input_type").notNull(),
+  sourceText: text("source_text").notNull(),
+  status: text("status").notNull().default("processing"),
+  report: jsonb("report").$type<import("./therapy").SessionReport>(),
+  processingStartedAt: timestamp("processing_started_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({ userDateIdx: index("therapy_sessions_user_date_idx").on(table.userId, table.sessionDate) }));
+
+export const actionItems = pgTable("action_items", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  sessionId: integer("session_id").references(() => therapySessions.id, { onDelete: "cascade" }),
+  text: text("text").notNull(),
+  completed: boolean("completed").notNull().default(false),
+  source: text("source").notNull().default("manual"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({ userIdx: index("action_items_user_idx").on(table.userId) }));
+
+export const journalEntries = pgTable("journal_entries", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  sessionId: integer("session_id").references(() => therapySessions.id, { onDelete: "set null" }),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({ userIdx: index("journal_entries_user_idx").on(table.userId) }));
+
+export const therapyGoals = pgTable("therapy_goals", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  text: text("text").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({ userIdx: index("therapy_goals_user_idx").on(table.userId) }));

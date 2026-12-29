@@ -16,9 +16,11 @@ import BreathingScreen from "@/screens/BreathingScreen";
 import WeeklySummaryScreen from "@/screens/WeeklySummaryScreen";
 import LiveVoiceScreen from "@/screens/LiveVoiceScreen";
 import MainTabNavigator, { type MainTabParamList } from "@/navigation/MainTabNavigator";
+import TherapyNewSessionScreen from "@/screens/TherapyNewSessionScreen";
+import TherapySessionScreen from "@/screens/TherapySessionScreen";
 import LockScreen from "@/components/LockScreen";
 import { useScreenOptions } from "@/hooks/useScreenOptions";
-import { getApiUrl } from "@/lib/query-client";
+import { getApiUrl, queryClient } from "@/lib/query-client";
 import { logInRevenueCat, logOutRevenueCat } from "@/lib/revenuecat";
 import {
   loadAppLockPreferences,
@@ -53,6 +55,8 @@ export type RootStackParamList = {
   WeeklySummary: { weekOffset?: number } | undefined;
   LiveVoice: { conversationId?: number } | undefined;
   Legal: undefined;
+  TherapyNew: undefined;
+  TherapySession: { id: number };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -346,6 +350,8 @@ export default function RootStackNavigator() {
     await AsyncStorage.removeItem(STORAGE_KEY_AUTH_TOKEN);
     setAuthToken(null);
     logOutRevenueCat();
+    // Cached private content must not be visible to the next account.
+    queryClient.clear();
     // Clear the lock so the AuthScreen isn't hidden behind it. The
     // user's lock preference itself is preserved so it re-engages
     // after they sign in again.
@@ -414,6 +420,16 @@ export default function RootStackNavigator() {
           <MainTabNavigator authToken={authToken} onSignOut={handleSignOut} />
         )}
       </Stack.Screen>
+      <Stack.Screen
+        name="TherapyNew"
+        component={TherapyNewSessionScreen}
+        options={{ title: t("therapy.addSession") }}
+      />
+      <Stack.Screen
+        name="TherapySession"
+        component={TherapySessionScreen}
+        options={{ title: t("therapy.reportHeader") }}
+      />
       {AI_CHAT_ENABLED ? <>
         <Stack.Screen
           name="Upgrade"

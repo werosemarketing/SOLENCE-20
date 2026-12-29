@@ -16,6 +16,10 @@ import {
   tokenUsage,
   userMemories,
   referralCredits,
+  therapySessions,
+  actionItems,
+  journalEntries,
+  therapyGoals,
   USER_MEMORY_TEXT_MAX_LEN,
   USER_MEMORY_MAX_PER_USER,
   USER_MEMORY_PROMPT_MAX_ITEMS,
@@ -66,6 +70,7 @@ import { getDailyPromptForDate } from "./dailyPrompts";
 import { embedTextWithTimeout, embedTexts, cosineSimilarity } from "./embeddings";
 import { registerRealtimeRoutes } from "./realtime";
 import { liveAllowanceStore } from "./live-allowance";
+import { registerTherapyRoutes } from "./therapy";
 
 const audioBodyParser = express.json({ limit: "50mb" });
 
@@ -1258,6 +1263,7 @@ export async function detectCrisisSignal(text: string): Promise<boolean> {
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  registerTherapyRoutes(app, { requireAuth });
   registerRealtimeRoutes(app, {
     allowanceStore: liveAllowanceStore,
     hasUnlimited: async (userId) => {
@@ -3114,6 +3120,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           moodRows,
           tokenUsageRows,
           memoryRows,
+          therapyRows,
+          actionRows,
+          journalRows,
+          goalRows,
         ] = await Promise.all([
           db
             .select()
@@ -3159,6 +3169,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
             .from(userMemories)
             .where(eq(userMemories.userId, userId))
             .orderBy(desc(userMemories.createdAt), desc(userMemories.id)),
+          db.select().from(therapySessions).where(eq(therapySessions.userId, userId)),
+          db.select().from(actionItems).where(eq(actionItems.userId, userId)),
+          db.select().from(journalEntries).where(eq(journalEntries.userId, userId)),
+          db.select().from(therapyGoals).where(eq(therapyGoals.userId, userId)),
         ]);
 
         const generatedAt = new Date().toISOString();
@@ -3248,6 +3262,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
             createdAt: stamp(m.createdAt),
           })),
         });
+        writeJson("therapy_sessions.json", { generatedAt, sessions: therapyRows });
+        writeJson("action_items.json", { generatedAt, items: actionRows });
+        writeJson("journal_entries.json", { generatedAt, entries: journalRows });
+        writeJson("goals.json", { generatedAt, goals: goalRows });
         zip.file(
           "README.txt",
           [
@@ -3256,6 +3274,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
             `Generated for ${user.email} at ${generatedAt}.`,
             "",
             "Each .json file contains one category of your data:",
+            "  • therapy_sessions.json — your session notes, transcripts and reports",
+            "  • action_items.json     — homework and tasks",
+            "  • journal_entries.json  — journal entries",
+            "  • goals.json            — personal goals",
             "  • account.json       — basic profile (id, email, sign-up date)",
             "  • preferences.json   — name, focus areas, tone, voice",
             "  • conversations.json — every session you've had with Solence",

@@ -99,7 +99,9 @@ function setupRequestLogging(app: express.Application) {
       // For sensitive endpoints (auth, voice transcripts/audio) only log the
       // status code and timing — never the user's words or the response body.
       const isSensitivePath =
-        path.startsWith("/api/auth") || path.startsWith("/api/chat");
+        path.startsWith("/api/auth") ||
+        path.startsWith("/api/chat") ||
+        path.startsWith("/api/therapy");
 
       if (capturedJsonResponse && !isSensitivePath) {
         const safeResponse: Record<string, unknown> = {
@@ -250,7 +252,8 @@ function setupErrorHandler(app: express.Application) {
     const status = error.status || error.statusCode || 500;
     const message = error.message || "Internal Server Error";
 
-    console.error("Internal Server Error:", err);
+    // Parser errors carry the raw body, which must not reach logs.
+    console.error("Internal Server Error:", _req.path.startsWith("/api/therapy") ? status : err);
 
     if (res.headersSent) {
       return next(err);
