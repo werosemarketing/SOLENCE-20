@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db } from "../db";
 import { therapySessions, users } from "../../shared/schema";
-import { buildSessionTalkContext } from "../therapy-talk";
+import { buildSessionTalkContext, verifiedSources } from "../therapy-talk";
 
 test("a talk sees this session and the owner's others, never someone else's", async (t) => {
   const owner = randomUUID();
@@ -30,4 +30,10 @@ test("a talk sees this session and the owner's others, never someone else's", as
   assert.match(context, /Earlier talk about sleep/);
   assert.doesNotMatch(context, /another person/);
   await assert.rejects(buildSessionTalkContext(owner, foreign.id));
+});
+
+test("only passages that really exist are offered as sources", () => {
+  const sessions = [{ id: 1, sessionDate: "2026-12-20", sourceText: "[0:30] Therapist: Try a short walk before work." }];
+  assert.equal(verifiedSources(["Try a short walk before work."], sessions)[0].sessionId, 1);
+  assert.deepEqual(verifiedSources(["Try a short walk before bed and take medication", "made up words here"], sessions), []);
 });

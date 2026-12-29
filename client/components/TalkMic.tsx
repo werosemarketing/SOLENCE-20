@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Feather } from "@expo/vector-icons";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
@@ -12,8 +14,14 @@ import { CrisisBanner } from "@/components/CrisisBanner";
 import { useLiveVoice } from "@/hooks/useLiveVoice";
 import { useLiveVoiceAccess } from "@/hooks/useLiveVoiceAccess";
 import { containsCrisisLanguage } from "@/lib/rating";
+import { Button } from "@/components/TherapyUI";
+import type { RootStackParamList } from "@/navigation/RootStackNavigator";
+
+// Set once someone has read what a voice conversation shares and chosen to start.
+const AGREED_KEY = "therapy_talk_agreed";
 
 // The microphone that floats over a session: tap to talk about it, tap to end.
+// The smaller button above it is for typing instead.
 export function TalkMic({ sessionId }: { sessionId: number }) {
   const { theme } = useTheme();
   const { t, i18n } = useTranslation();
@@ -22,6 +30,8 @@ export function TalkMic({ sessionId }: { sessionId: number }) {
   const access = useLiveVoiceAccess();
   const [showLimit, setShowLimit] = useState(false);
   const [showCrisis, setShowCrisis] = useState(true);
+  const [asking, setAsking] = useState(false);
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const active = voice.state !== "idle" && voice.state !== "stopping";
   const activeRef = useRef(active);
   activeRef.current = active;
@@ -35,13 +45,19 @@ export function TalkMic({ sessionId }: { sessionId: number }) {
   // Never keep listening once the person has left this page.
   useFocusEffect(useCallback(() => () => { if (activeRef.current) void stop(); }, [stop]));
 
-  const press = () => {
-    if (active) return void stop();
-    if (access.error) return void access.refetch();
-    if (!access.data?.allowed) return setShowLimit(true);
+  const start = () => {
+    setAsking(false);
     setShowLimit(false);
     setShowCrisis(true);
     void voice.start();
+  };
+  const agree = () => { void AsyncStorage.setItem(AGREED_KEY, "1"); start(); };
+  const press = async () => {
+    if (active) return void stop();
+    if (access.error) return void access.refetch();
+    if (!access.data?.allowed) return setShowLimit(true);
+    if (await AsyncStorage.getItem(AGREED_KEY)) return start();
+    setAsking(true);
   };
 
   const labels = {
@@ -63,13 +79,20 @@ export function TalkMic({ sessionId }: { sessionId: number }) {
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { bottom: insets.bottom + Spacing.lg }]}>
       {crisis ? <CrisisBanner onDismiss={() => setShowCrisis(false)} /> : null}
-      {voice.state !== "idle" || error ? (
+      {voice.state !== "idle" || error || asking ? (
         <View style={[styles.panel, { backgroundColor: theme.backgroundDefault, borderColor: theme.backgroundTertiary }]}>
           {voice.state !== "idle" ? (
             <Text accessibilityLiveRegion="polite" style={[styles.status, { color: theme.text }]}>
               {labels[voice.state]}
               {active && voice.state !== "connecting" ? ` · ${time}` : ""}
             </Text>
+          ) : null}
+          {asking ? (
+            <>
+              <Text style={[styles.body, { color: theme.text }]}>{t("therapy.talkNotice")}</Text>
+              <Button label={t("therapy.agreeTalk")} onPress={agree} testID="talk-agree" />
+              <Button secondary label={t("common.cancel")} onPress={() => setAsking(false)} />
+            </>
           ) : null}
           {active && lastTurn ? <Text numberOfLines={4} style={[styles.body, { color: theme.text }]}>{lastTurn.text}</Text> : null}
           {active ? <Text style={muted}>{t("therapy.talkNotice")}</Text> : null}
@@ -81,10 +104,21 @@ export function TalkMic({ sessionId }: { sessionId: number }) {
           ) : null}
         </View>
       ) : null}
+      {voice.state === "idle" ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("therapy.askTitle")}
+          onPress={() => navigation.navigate("TherapyAsk", { id: sessionId })}
+          testID="session-ask"
+          style={[styles.typeButton, { backgroundColor: theme.backgroundDefault, borderColor: theme.orbPrimary }]}
+        >
+          <Feather name="message-circle" size={22} color={theme.orbPrimary} />
+        </Pressable>
+      ) : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t(active ? "therapy.endTalk" : "therapy.talk")}
-        onPress={press}
+        onPress={() => { void press(); }}
         disabled={voice.state === "stopping" || access.isLoading}
         testID="session-talk"
         style={({ pressed }) => [styles.mic, { backgroundColor: theme.orbPrimary, opacity: pressed ? 0.85 : 1 }]}
@@ -103,5 +137,6 @@ const styles = StyleSheet.create({
   status: { fontSize: 14, fontFamily: FontFamily.medium },
   body: { fontSize: 15, lineHeight: 22, fontFamily: FontFamily.regular },
   muted: { fontSize: 11, lineHeight: 16, fontFamily: FontFamily.regular },
+  typeButton: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, alignItems: "center", justifyContent: "center", marginRight: 8 },
   mic: { width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center" },
 });

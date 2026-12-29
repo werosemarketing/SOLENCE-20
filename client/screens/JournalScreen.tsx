@@ -46,10 +46,11 @@ export default function JournalScreen() {
   const muted = [styles.muted, { color: theme.textMuted }];
 
   return (
+    <View style={{ flex: 1, backgroundColor: theme.backgroundRoot, paddingTop: insets.top }}>
     <KeyboardAwareScrollViewCompat
-      style={{ flex: 1, backgroundColor: theme.backgroundRoot }}
+      style={{ flex: 1 }}
       contentContainerStyle={{
-        paddingTop: insets.top + Spacing.xl,
+        paddingTop: Spacing.xl,
         paddingBottom: tabBarHeight + Spacing.xl,
         paddingHorizontal: Spacing.xl,
       }}
@@ -96,6 +97,7 @@ export default function JournalScreen() {
         }}
       />
     </KeyboardAwareScrollViewCompat>
+    </View>
   );
 }
 

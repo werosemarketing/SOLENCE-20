@@ -13,7 +13,7 @@ import { Button } from "@/components/TherapyUI";
 import { refreshSessions, therapyRequest, useHome } from "@/lib/therapy-api";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 
-const VISIBLE_ACTIONS = 5;
+const VISIBLE_ACTIONS = 3;
 
 export default function TherapyHomeScreen() {
   const { theme, isDark } = useTheme();
@@ -57,27 +57,30 @@ export default function TherapyHomeScreen() {
   const options = [
     { icon: "mic", label: t("therapy.menuRecord"), go: () => navigation.navigate("TherapyCapture", { mode: "record" }) },
     { icon: "upload", label: t("therapy.menuImport"), go: () => navigation.navigate("TherapyCapture", { mode: "import" }) },
-    { icon: "edit-3", label: t("therapy.menuNotes"), go: () => navigation.navigate("TherapyNew") },
+    { icon: "edit-3", label: t("therapy.menuNotes"), go: () => navigation.navigate("TherapyNotes") },
   ] as const;
 
   const actions = data?.actions ?? [];
   const done = actions.filter((a) => a.completed).length;
-  // Open items first, so finished ones do not push them off the card.
-  const shown = [...actions].sort((a, b) => Number(a.completed) - Number(b.completed)).slice(0, VISIBLE_ACTIONS);
+  // Finished items are counted but kept out of the way.
+  const open = actions.filter((a) => !a.completed);
+  const shown = open.slice(0, VISIBLE_ACTIONS);
+  const name = data?.name ? data.name.charAt(0).toLocaleUpperCase(i18n.language) + data.name.slice(1) : "";
   const latest = data?.latest;
   const appointment = data?.appointment;
 
   return (
+    <View style={[styles.flex, { backgroundColor: theme.backgroundRoot, paddingTop: insets.top }]}>
     <ScrollView
-      style={{ flex: 1, backgroundColor: theme.backgroundRoot }}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + Spacing.lg, paddingBottom: tabBarHeight + Spacing.xl }]}
+      style={styles.flex}
+      contentContainerStyle={[styles.content, { paddingTop: Spacing.lg, paddingBottom: tabBarHeight + Spacing.xl }]}
       testID="screen-therapy-home"
     >
       <View style={styles.header}>
         <Image source={require("../../assets/images/splash-icon.png")} style={styles.logo} accessibilityLabel={t("auth.appName")} />
         <View style={styles.flex}>
           <Text accessibilityRole="header" style={[styles.greeting, { color: theme.text }]}>
-            {data?.name ? `${greeting}, ${data.name}` : greeting}
+            {name ? `${greeting}, ${name}` : greeting}
           </Text>
           <Text style={muted}>{t("therapy.tagline")}</Text>
         </View>
@@ -112,7 +115,7 @@ export default function TherapyHomeScreen() {
             <View style={styles.flex}>
               <Text style={muted}>{t("therapy.upcoming")}</Text>
               <Text style={heading}>
-                {appointment
+                {appointment?.scheduledAt
                   ? new Date(appointment.scheduledAt).toLocaleString(i18n.language, {
                       weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
                     })
@@ -172,21 +175,32 @@ export default function TherapyHomeScreen() {
               </View>
             ) : <Text style={muted}>{t("therapy.noActions")}</Text>}
             {shown.map((action) => (
-              <Pressable
-                key={action.id}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: action.completed, busy: saving === action.id }}
-                disabled={saving !== null}
-                onPress={() => { void toggle(action.id, !action.completed); }}
-                style={styles.action}
-                testID={`home-action-${action.id}`}
-              >
-                <Feather name={action.completed ? "check-square" : "square"} size={22} color={theme.orbPrimary} />
-                <Text style={[styles.actionText, { color: theme.text }, action.completed ? styles.done : null]}>{action.text}</Text>
-              </Pressable>
+              <View key={action.id} style={styles.action}>
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: false, busy: saving === action.id }}
+                  accessibilityLabel={action.text}
+                  disabled={saving !== null}
+                  hitSlop={10}
+                  onPress={() => { void toggle(action.id, true); }}
+                  testID={`home-action-${action.id}`}
+                >
+                  <Feather name="square" size={22} color={theme.orbPrimary} />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.flex}
+                  onPress={() => navigation.navigate("TherapyActions", { focus: action.id })}
+                >
+                  <Text numberOfLines={2} style={[styles.actionText, { color: theme.text }]}>{action.text}</Text>
+                </Pressable>
+              </View>
             ))}
+            {actions.length && !open.length ? <Text style={muted}>{t("therapy.noOpenActions")}</Text> : null}
             {actions.length > shown.length ? (
-              <Text style={muted}>{t("therapy.moreActions", { count: actions.length - shown.length })}</Text>
+              <Pressable accessibilityRole="button" onPress={() => navigation.navigate("TherapyActions")} style={styles.viewAll} testID="home-view-all">
+                <Text style={[styles.pillText, { color: theme.link }]}>{t("therapy.viewAll")}</Text>
+              </Pressable>
             ) : null}
             {failed ? <Text accessibilityRole="alert" style={[styles.muted, { color: theme.link }]}>{t("therapy.saveError")}</Text> : null}
           </View>
@@ -230,6 +244,7 @@ export default function TherapyHomeScreen() {
         </Pressable>
       </Modal>
     </ScrollView>
+    </View>
   );
 }
 
@@ -252,8 +267,8 @@ const styles = StyleSheet.create({
   track: { height: 6, borderRadius: 3, overflow: "hidden" },
   fill: { height: 6, borderRadius: 3 },
   action: { flexDirection: "row", alignItems: "center", gap: Spacing.md, minHeight: 44 },
-  actionText: { flex: 1, fontSize: 15, lineHeight: 21, fontFamily: FontFamily.regular },
-  done: { textDecorationLine: "line-through", opacity: 0.6 },
+  viewAll: { paddingVertical: Spacing.sm },
+  actionText: { fontSize: 15, lineHeight: 21, fontFamily: FontFamily.regular },
   backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.35)" },
   sheet: { padding: Spacing.xl, borderTopLeftRadius: BorderRadius.xl, borderTopRightRadius: BorderRadius.xl, gap: Spacing.sm },
   option: { flexDirection: "row", alignItems: "center", gap: Spacing.lg, borderWidth: 1, borderRadius: BorderRadius.md, padding: Spacing.lg },

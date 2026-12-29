@@ -20,9 +20,9 @@ export default function TherapySessionsScreen() {
   const { data, isLoading, isError, refetch } = useSessions(search.trim());
   useFocusEffect(useCallback(() => { void refetch(); }, [refetch]));
   return (
+    <View style={{ flex: 1, backgroundColor: theme.backgroundRoot, paddingTop: insets.top }}>
     <FlatList
-      style={{ flex: 1, backgroundColor: theme.backgroundRoot }}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + Spacing.xl }]}
+      contentContainerStyle={[styles.content, { paddingTop: Spacing.xl }]}
       keyboardShouldPersistTaps="handled"
       data={data ?? []}
       keyExtractor={(item) => String(item.id)}
@@ -47,6 +47,7 @@ export default function TherapySessionsScreen() {
       }
       testID="screen-therapy-sessions"
     />
+    </View>
   );
 }
 

@@ -21,15 +21,21 @@ const raw = JSON.stringify({
     { text: "No quote" },
   ],
   actions: [
-    { text: "Write three worries", quote: "I agreed to write down three worries." },
-    { text: "Meditate daily", quote: "meditate every day" },
+    { title: "Write three worries", quote: "write down three worries", agreement: "I agreed to write down three worries" },
+    { title: "Write three worries", quote: "write down three worries", agreement: "I agreed" },
+    { title: "Walk before work", quote: "Try a short walk before work", agreement: "yes I will do it" },
+    { title: "Meditate daily", quote: "meditate every day", agreement: "I agreed" },
   ],
 });
 
 test("only advice and tasks quoted from the user's text survive", () => {
   const result = parseAnalysis(raw, source);
   assert.deepEqual(result.report.recommendations.map((r) => r.text), ["Walk before work"]);
-  assert.deepEqual(result.actions, ["Write three worries"]);
+  assert.deepEqual(result.actions.map((a) => a.title), ["Write three worries"], "agreed tasks only, merged");
+  assert.equal(result.report.recommendations[0].kind, "recommendation");
+  const timed = parseAnalysis(raw, "[0:05] Speaker A: Try a short walk before work.\n[1:10] Speaker B: I agreed to write down three worries.");
+  assert.equal(timed.report.recommendations[0].timestamp, "0:05");
+  assert.equal(timed.actions[0].timestamp, "1:10");
   assert.throws(() => parseAnalysis("{}", source));
 });
 

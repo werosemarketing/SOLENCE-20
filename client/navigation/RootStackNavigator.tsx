@@ -19,6 +19,10 @@ import MainTabNavigator, { type MainTabParamList } from "@/navigation/MainTabNav
 import TherapyNewSessionScreen from "@/screens/TherapyNewSessionScreen";
 import TherapySessionScreen from "@/screens/TherapySessionScreen";
 import TherapyPrepareScreen from "@/screens/TherapyPrepareScreen";
+import TherapyActionsScreen from "@/screens/TherapyActionsScreen";
+import TherapyNotesScreen from "@/screens/TherapyNotesScreen";
+import TherapyTranscriptScreen from "@/screens/TherapyTranscriptScreen";
+import TherapyAskScreen from "@/screens/TherapyAskScreen";
 import TherapyCaptureScreen from "@/screens/TherapyCaptureScreen";
 import { recordingState } from "@/lib/recording-state";
 import LockScreen from "@/components/LockScreen";
@@ -59,6 +63,10 @@ export type RootStackParamList = {
   LiveVoice: { conversationId?: number } | undefined;
   Legal: undefined;
   TherapyNew: undefined;
+  TherapyAsk: { id: number };
+  TherapyNotes: undefined;
+  TherapyActions: { focus?: number } | undefined;
+  TherapyTranscript: { id: number; quote?: string };
   TherapyPrepare: undefined;
   TherapyCapture: { mode: "record" | "import" };
   TherapySession: { id: number };
@@ -417,7 +425,7 @@ export default function RootStackNavigator() {
 
   return (
     <>
-      <Stack.Navigator screenOptions={screenOptions}>
+      <Stack.Navigator screenOptions={{ ...screenOptions, headerBackTitle: t("therapy.back") }}>
         <Stack.Screen
           name="Main"
           options={{ headerShown: false }}
@@ -435,6 +443,26 @@ export default function RootStackNavigator() {
           name="TherapyPrepare"
           component={TherapyPrepareScreen}
           options={{ title: t("therapy.prepareHeader") }}
+        />
+        <Stack.Screen
+          name="TherapyNotes"
+          component={TherapyNotesScreen}
+          options={{ title: t("therapy.menuNotes") }}
+        />
+        <Stack.Screen
+          name="TherapyActions"
+          component={TherapyActionsScreen}
+          options={{ title: t("therapy.actions") }}
+        />
+        <Stack.Screen
+          name="TherapyTranscript"
+          component={TherapyTranscriptScreen}
+          options={{ title: t("therapy.transcript") }}
+        />
+        <Stack.Screen
+          name="TherapyAsk"
+          component={TherapyAskScreen}
+          options={{ title: t("therapy.askTitle") }}
         />
         <Stack.Screen
           name="TherapyCapture"

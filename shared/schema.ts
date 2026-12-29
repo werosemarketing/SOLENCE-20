@@ -422,6 +422,9 @@ export const actionItems = pgTable("action_items", {
   completed: boolean("completed").notNull().default(false),
   completedAt: timestamp("completed_at", { withTimezone: true }),
   source: text("source").notNull().default("manual"),
+  details: text("details").notNull().default(""),
+  quote: text("quote").notNull().default(""),
+  timestamp: text("source_timestamp").notNull().default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => ({ userIdx: index("action_items_user_idx").on(table.userId) }));
 
@@ -454,6 +457,6 @@ export const audioChunks = pgTable("audio_chunks", {
 // One upcoming appointment per person, with their own preparation notes.
 export const therapyAppointments = pgTable("therapy_appointments", {
   userId: varchar("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
-  scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+  scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
   notes: text("notes").notNull().default(""),
 });

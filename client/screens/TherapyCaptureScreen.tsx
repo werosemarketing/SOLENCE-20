@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { useTheme } from "@/hooks/useTheme";
 import { FontFamily, Spacing } from "@/constants/theme";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DateField, dateText } from "@/components/DateField";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { Button, Field } from "@/components/TherapyUI";
 import {
@@ -22,7 +23,6 @@ import {
 import { recordingState } from "@/lib/recording-state";
 import { refreshSessions, transcribeSessionRequest } from "@/lib/therapy-api";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
-import { isDate } from "@shared/therapy";
 
 type Props = NativeStackScreenProps<RootStackParamList, "TherapyCapture">;
 type Phase = "idle" | "recording" | "paused";
@@ -40,10 +40,6 @@ const OPTIONS: RecordingOptions = {
   web: { mimeType: "audio/webm", bitsPerSecond: 48000 },
 };
 
-const today = () => {
-  const now = new Date();
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-};
 const clock = (ms: number) => {
   const s = Math.floor(ms / 1000);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -69,7 +65,8 @@ export default function TherapyCaptureScreen({ route, navigation }: Props) {
   const recorder = useAudioRecorder(OPTIONS);
   const status = useAudioRecorderState(recorder, 250);
   const [title, setTitle] = useState("");
-  const [date, setDate] = useState(today);
+  const [day, setDay] = useState(() => new Date());
+  const date = dateText(day);
   const [consent, setConsent] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [savedMs, setSavedMs] = useState(0);
@@ -139,7 +136,6 @@ export default function TherapyCaptureScreen({ route, navigation }: Props) {
 
   const start = async () => {
     setError("");
-    if (!isDate(date)) return setError(t("therapy.badDate"));
     setBusy(true);
     try {
       const permission = await AudioModule.requestRecordingPermissionsAsync();
@@ -223,7 +219,6 @@ export default function TherapyCaptureScreen({ route, navigation }: Props) {
 
   const sendImport = async () => {
     if (!file) return;
-    if (!isDate(date)) return setError(t("therapy.badDate"));
     setBusy(true);
     try {
       await discardDraft();
@@ -263,7 +258,7 @@ export default function TherapyCaptureScreen({ route, navigation }: Props) {
       {!active && !uploading ? (
         <>
           <Field label={t("therapy.titleOptional")} value={title} onChangeText={setTitle} maxLength={120} />
-          <Field label={t("therapy.date")} value={date} onChangeText={setDate} maxLength={10} />
+          <DateField label={t("therapy.sessionDate")} value={day} onChange={setDay} testID="capture-date" />
           <View style={styles.consent}>
             <Switch value={consent} onValueChange={setConsent} testID="therapy-consent" />
             <Text style={[styles.consentText, { color: theme.text }]}>

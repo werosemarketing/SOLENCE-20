@@ -46,16 +46,17 @@ async function transcribeFile(path: string, part: number): Promise<string> {
         chunking_strategy: "auto",
       },
       options,
-    )) as unknown as { segments?: { speaker: string; text: string }[] };
+    )) as unknown as { segments?: { speaker: string; text: string; start: number }[] };
     // Speaker letters restart in every segment file, so later ones say which.
     const suffix = part ? ` (part ${part + 1})` : "";
-    const lines: { speaker: string; text: string }[] = [];
-    for (const { speaker, text } of result.segments ?? []) {
+    const lines: { speaker: string; text: string; start: number }[] = [];
+    for (const { speaker, text, start } of result.segments ?? []) {
       const last = lines[lines.length - 1];
       if (last?.speaker === speaker) last.text += ` ${text.trim()}`;
-      else lines.push({ speaker, text: text.trim() });
+      else lines.push({ speaker, text: text.trim(), start: part * SEGMENT_SECONDS + start });
     }
-    return lines.map((l) => `Speaker ${l.speaker}${suffix}: ${l.text}`).join("\n");
+    const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+    return lines.map((l) => `[${clock(l.start)}] Speaker ${l.speaker}${suffix}: ${l.text}`).join("\n");
   } catch (error) {
     const status = (error as { status?: number }).status;
     if (status !== 403 && status !== 404) throw error;
