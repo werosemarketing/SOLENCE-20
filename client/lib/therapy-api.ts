@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQuery } from "@tanstack/react-query";
 
 import { getApiUrl, queryClient } from "@/lib/query-client";
-import type { SessionDetail, SessionSummary } from "@shared/therapy";
+import type { HomeData, JournalEntry, SessionDetail, SessionSummary } from "@shared/therapy";
 
 export async function therapyRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
   const token = await AsyncStorage.getItem("solence_auth_token");
@@ -21,7 +21,24 @@ export async function therapyRequest<T>(method: string, path: string, body?: unk
 export const SESSIONS_KEY = "therapy-sessions";
 export const SESSION_KEY = "therapy-session";
 
-export const refreshSessions = () => queryClient.invalidateQueries({ queryKey: [SESSIONS_KEY] });
+export const HOME_KEY = "therapy-home";
+export const JOURNAL_KEY = "therapy-journal";
+
+export const refreshHome = () => queryClient.invalidateQueries({ queryKey: [HOME_KEY] });
+export const refreshSessions = () =>
+  Promise.all([queryClient.invalidateQueries({ queryKey: [SESSIONS_KEY] }), refreshHome()]);
+
+export function useHome() {
+  return useQuery({ queryKey: [HOME_KEY], queryFn: () => therapyRequest<HomeData>("GET", "/home") });
+}
+
+export function useJournal() {
+  return useQuery({
+    queryKey: [JOURNAL_KEY],
+    queryFn: () => therapyRequest<{ entries: JournalEntry[] }>("GET", "/journal"),
+    select: (data) => data.entries,
+  });
+}
 
 export function useSessions(search = "") {
   return useQuery({

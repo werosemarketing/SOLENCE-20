@@ -111,6 +111,7 @@ __export(schema_exports, {
   messages: () => messages,
   moodEntries: () => moodEntries,
   referralCredits: () => referralCredits,
+  therapyAppointments: () => therapyAppointments,
   therapyGoals: () => therapyGoals,
   therapySessions: () => therapySessions,
   tokenUsage: () => tokenUsage,
@@ -404,6 +405,7 @@ var actionItems = pgTable("action_items", {
   sessionId: integer("session_id").references(() => therapySessions.id, { onDelete: "cascade" }),
   text: text("text").notNull(),
   completed: boolean("completed").notNull().default(false),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
   source: text("source").notNull().default("manual"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
 }, (table) => ({ userIdx: index("action_items_user_idx").on(table.userId) }));
@@ -428,6 +430,11 @@ var audioChunks = pgTable("audio_chunks", {
   data: bytea("data").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
 }, (table) => ({ pk: uniqueIndex("audio_chunks_part_seq_unique").on(table.sessionId, table.part, table.seq) }));
+var therapyAppointments = pgTable("therapy_appointments", {
+  userId: varchar("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+  notes: text("notes").notNull().default("")
+});
 
 // server/db.ts
 if (!process.env.DATABASE_URL) {
@@ -1509,7 +1516,7 @@ var liveAllowanceStore = createLiveAllowanceStore();
 
 // server/therapy.ts
 import express3 from "express";
-import { and as and4, asc, desc as desc4, eq as eq5, isNull as isNull3, lt as lt2, ne, notInArray, or, sql as sql6 } from "drizzle-orm";
+import { and as and4, asc, desc as desc4, eq as eq5, gt as gt3, isNull as isNull3, lt as lt2, ne, notInArray, or, sql as sql6 } from "drizzle-orm";
 
 // shared/therapy.ts
 import { z as z3 } from "zod";
@@ -1558,6 +1565,11 @@ var updateSessionSchema = z3.object({
   sourceText: z3.string().trim().min(1).max(MAX_SOURCE_CHARS)
 }).partial().strict();
 var actionTextSchema = z3.string().trim().min(1).max(500);
+var appointmentSchema = z3.object({
+  scheduledAt: z3.string().datetime(),
+  notes: z3.string().max(5e3).default("")
+});
+var journalSchema = z3.object({ body: z3.string().trim().min(1).max(2e4) });
 
 // server/therapy-ai.ts
 var PROMPT = `You organize a person's record of their own therapy session. You are not a therapist.
@@ -1969,12 +1981,91 @@ function registerTherapyRoutes(app2, { requireAuth: requireAuth2, analyze = anal
     const parsedText = actionTextSchema.optional().safeParse(text2);
     if (!parsedText.success || completed !== void 0 && typeof completed !== "boolean") return invalid(res);
     if (completed === void 0 && parsedText.data === void 0) return invalid(res);
-    const [saved] = await db.update(actionItems).set({ completed, text: parsedText.data }).where(ownAction(userId, String(req.params.id))).returning({ id: actionItems.id });
+    const [saved] = await db.update(actionItems).set({
+      completed,
+      text: parsedText.data,
+      completedAt: completed === void 0 ? void 0 : completed ? /* @__PURE__ */ new Date() : null
+    }).where(ownAction(userId, String(req.params.id))).returning({ id: actionItems.id });
     if (!saved) return notFound(res);
     res.status(204).end();
   }));
   app2.delete("/api/therapy/actions/:id", requireAuth2, handle(async (req, res, userId) => {
     const [gone] = await db.delete(actionItems).where(ownAction(userId, String(req.params.id))).returning({ id: actionItems.id });
+    if (!gone) return notFound(res);
+    res.status(204).end();
+  }));
+  const upcoming = async (userId) => {
+    const [row] = await db.select().from(therapyAppointments).where(and4(
+      eq5(therapyAppointments.userId, userId),
+      gt3(therapyAppointments.scheduledAt, new Date(Date.now() - 3 * 36e5))
+    ));
+    return row ? { scheduledAt: row.scheduledAt.toISOString(), notes: row.notes } : null;
+  };
+  app2.get("/api/therapy/home", requireAuth2, handle(async (_req, res, userId) => {
+    const weekAgo = new Date(Date.now() - 7 * 864e5);
+    const [[user], appointment, [latest], actions] = await Promise.all([
+      db.select({ name: users.displayName }).from(users).where(eq5(users.id, userId)),
+      upcoming(userId),
+      db.select().from(therapySessions).where(eq5(therapySessions.userId, userId)).orderBy(desc4(therapySessions.sessionDate), desc4(therapySessions.id)).limit(1),
+      db.select({ id: actionItems.id, text: actionItems.text, completed: actionItems.completed, source: actionItems.source }).from(actionItems).where(and4(
+        eq5(actionItems.userId, userId),
+        or(eq5(actionItems.completed, false), gt3(actionItems.completedAt, weekAgo))
+      )).orderBy(asc(actionItems.id))
+    ]);
+    const latestActions = latest ? await db.select({ id: actionItems.id }).from(actionItems).where(eq5(actionItems.sessionId, latest.id)) : [];
+    const data = {
+      name: user?.name ?? null,
+      appointment,
+      latest: latest ? {
+        id: latest.id,
+        title: latest.title,
+        sessionDate: latest.sessionDate,
+        status: latest.status,
+        takeaways: latest.report?.takeaways.length ?? 0,
+        actions: latestActions.length,
+        nextTopics: latest.report?.nextTopics ?? []
+      } : null,
+      actions
+    };
+    res.json(data);
+  }));
+  app2.put("/api/therapy/appointment", requireAuth2, handle(async (req, res, userId) => {
+    const parsed = appointmentSchema.safeParse(req.body);
+    if (!parsed.success) return invalid(res);
+    const values = { scheduledAt: new Date(parsed.data.scheduledAt), notes: parsed.data.notes };
+    await db.insert(therapyAppointments).values({ userId, ...values }).onConflictDoUpdate({ target: therapyAppointments.userId, set: values });
+    res.status(204).end();
+  }));
+  app2.delete("/api/therapy/appointment", requireAuth2, handle(async (_req, res, userId) => {
+    await db.delete(therapyAppointments).where(eq5(therapyAppointments.userId, userId));
+    res.status(204).end();
+  }));
+  const ownEntry = (userId, rawId) => {
+    const id = Number(rawId);
+    return and4(
+      eq5(journalEntries.id, Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : 0),
+      eq5(journalEntries.userId, userId)
+    );
+  };
+  app2.get("/api/therapy/journal", requireAuth2, handle(async (_req, res, userId) => {
+    const entries = await db.select({ id: journalEntries.id, body: journalEntries.body, createdAt: journalEntries.createdAt }).from(journalEntries).where(eq5(journalEntries.userId, userId)).orderBy(desc4(journalEntries.createdAt), desc4(journalEntries.id));
+    res.json({ entries });
+  }));
+  app2.post("/api/therapy/journal", requireAuth2, handle(async (req, res, userId) => {
+    const parsed = journalSchema.safeParse(req.body);
+    if (!parsed.success) return invalid(res);
+    await db.insert(journalEntries).values({ userId, body: parsed.data.body });
+    res.status(204).end();
+  }));
+  app2.patch("/api/therapy/journal/:id", requireAuth2, handle(async (req, res, userId) => {
+    const parsed = journalSchema.safeParse(req.body);
+    if (!parsed.success) return invalid(res);
+    const [saved] = await db.update(journalEntries).set({ body: parsed.data.body }).where(ownEntry(userId, String(req.params.id))).returning({ id: journalEntries.id });
+    if (!saved) return notFound(res);
+    res.status(204).end();
+  }));
+  app2.delete("/api/therapy/journal/:id", requireAuth2, handle(async (req, res, userId) => {
+    const [gone] = await db.delete(journalEntries).where(ownEntry(userId, String(req.params.id))).returning({ id: journalEntries.id });
     if (!gone) return notFound(res);
     res.status(204).end();
   }));
@@ -4136,7 +4227,8 @@ async function registerRoutes(app2) {
           therapyRows,
           actionRows,
           journalRows,
-          goalRows
+          goalRows,
+          appointmentRows
         ] = await Promise.all([
           db.select().from(conversations).where(eq6(conversations.userId, userId)).orderBy(desc5(conversations.createdAt)),
           db.select({
@@ -4160,7 +4252,8 @@ async function registerRoutes(app2) {
           db.select().from(therapySessions).where(eq6(therapySessions.userId, userId)),
           db.select().from(actionItems).where(eq6(actionItems.userId, userId)),
           db.select().from(journalEntries).where(eq6(journalEntries.userId, userId)),
-          db.select().from(therapyGoals).where(eq6(therapyGoals.userId, userId))
+          db.select().from(therapyGoals).where(eq6(therapyGoals.userId, userId)),
+          db.select().from(therapyAppointments).where(eq6(therapyAppointments.userId, userId))
         ]);
         const generatedAt = (/* @__PURE__ */ new Date()).toISOString();
         const account = {
@@ -4246,6 +4339,7 @@ async function registerRoutes(app2) {
         writeJson("action_items.json", { generatedAt, items: actionRows });
         writeJson("journal_entries.json", { generatedAt, entries: journalRows });
         writeJson("goals.json", { generatedAt, goals: goalRows });
+        writeJson("appointment.json", { generatedAt, appointments: appointmentRows });
         zip.file(
           "README.txt",
           [
@@ -4258,6 +4352,7 @@ async function registerRoutes(app2) {
             "  \u2022 action_items.json     \u2014 homework and tasks",
             "  \u2022 journal_entries.json  \u2014 journal entries",
             "  \u2022 goals.json            \u2014 personal goals",
+            "  \u2022 appointment.json      \u2014 your next session and preparation notes",
             "  \u2022 account.json       \u2014 basic profile (id, email, sign-up date)",
             "  \u2022 preferences.json   \u2014 name, focus areas, tone, voice",
             "  \u2022 conversations.json \u2014 every session you've had with Solence",

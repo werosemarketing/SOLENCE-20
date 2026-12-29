@@ -74,3 +74,21 @@ export type SessionDetail = Omit<SessionSummary, "overview" | "topics" | "openAc
   report: SessionReport | null;
   actions: ActionItem[];
 };
+
+export const appointmentSchema = z.object({
+  scheduledAt: z.string().datetime(),
+  notes: z.string().max(5000).default(""),
+});
+export const journalSchema = z.object({ body: z.string().trim().min(1).max(20_000) });
+export type Appointment = { scheduledAt: string; notes: string };
+export type JournalEntry = { id: number; body: string; createdAt: string };
+export type HomeData = {
+  name: string | null;
+  appointment: Appointment | null;
+  latest: {
+    id: number; title: string; sessionDate: string; status: SessionStatus;
+    takeaways: number; actions: number; nextTopics: string[];
+  } | null;
+  // Open items, plus ones completed in the past week so progress is visible.
+  actions: ActionItem[];
+};

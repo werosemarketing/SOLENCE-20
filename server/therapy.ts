@@ -1,9 +1,14 @@
 import express, { type Express, type Request, type RequestHandler, type Response } from "express";
-import { and, asc, desc, eq, isNull, lt, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, lt, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "./db";
-import { actionItems, audioChunks, therapySessions } from "../shared/schema";
+import {
+  actionItems, audioChunks, journalEntries, therapyAppointments, therapySessions, users,
+} from "../shared/schema";
 import {
   actionTextSchema,
+  appointmentSchema,
+  journalSchema,
+  type HomeData,
   CHUNK_BYTES,
   MAX_AUDIO_BYTES,
   MAX_PARTS,
@@ -331,7 +336,11 @@ export function registerTherapyRoutes(
     if (!parsedText.success || (completed !== undefined && typeof completed !== "boolean")) return invalid(res);
     if (completed === undefined && parsedText.data === undefined) return invalid(res);
     const [saved] = await db.update(actionItems)
-      .set({ completed, text: parsedText.data })
+      .set({
+        completed,
+        text: parsedText.data,
+        completedAt: completed === undefined ? undefined : completed ? new Date() : null,
+      })
       .where(ownAction(userId, String(req.params.id)))
       .returning({ id: actionItems.id });
     if (!saved) return notFound(res);
@@ -342,6 +351,103 @@ export function registerTherapyRoutes(
     const [gone] = await db.delete(actionItems)
       .where(ownAction(userId, String(req.params.id)))
       .returning({ id: actionItems.id });
+    if (!gone) return notFound(res);
+    res.status(204).end();
+  }));
+
+  // An appointment stays "upcoming" for a few hours after it starts.
+  const upcoming = async (userId: string) => {
+    const [row] = await db.select().from(therapyAppointments).where(and(
+      eq(therapyAppointments.userId, userId),
+      gt(therapyAppointments.scheduledAt, new Date(Date.now() - 3 * 3_600_000)),
+    ));
+    return row ? { scheduledAt: row.scheduledAt.toISOString(), notes: row.notes } : null;
+  };
+
+  app.get("/api/therapy/home", requireAuth, handle(async (_req, res, userId) => {
+    const weekAgo = new Date(Date.now() - 7 * 86_400_000);
+    const [[user], appointment, [latest], actions] = await Promise.all([
+      db.select({ name: users.displayName }).from(users).where(eq(users.id, userId)),
+      upcoming(userId),
+      db.select().from(therapySessions).where(eq(therapySessions.userId, userId))
+        .orderBy(desc(therapySessions.sessionDate), desc(therapySessions.id)).limit(1),
+      db.select({ id: actionItems.id, text: actionItems.text, completed: actionItems.completed, source: actionItems.source })
+        .from(actionItems)
+        .where(and(
+          eq(actionItems.userId, userId),
+          or(eq(actionItems.completed, false), gt(actionItems.completedAt, weekAgo)),
+        ))
+        .orderBy(asc(actionItems.id)),
+    ]);
+    const latestActions = latest
+      ? await db.select({ id: actionItems.id }).from(actionItems).where(eq(actionItems.sessionId, latest.id))
+      : [];
+    const data: HomeData = {
+      name: user?.name ?? null,
+      appointment,
+      latest: latest ? {
+        id: latest.id,
+        title: latest.title,
+        sessionDate: latest.sessionDate,
+        status: latest.status as SessionStatus,
+        takeaways: latest.report?.takeaways.length ?? 0,
+        actions: latestActions.length,
+        nextTopics: latest.report?.nextTopics ?? [],
+      } : null,
+      actions,
+    };
+    res.json(data);
+  }));
+
+  app.put("/api/therapy/appointment", requireAuth, handle(async (req, res, userId) => {
+    const parsed = appointmentSchema.safeParse(req.body);
+    if (!parsed.success) return invalid(res);
+    const values = { scheduledAt: new Date(parsed.data.scheduledAt), notes: parsed.data.notes };
+    await db.insert(therapyAppointments).values({ userId, ...values })
+      .onConflictDoUpdate({ target: therapyAppointments.userId, set: values });
+    res.status(204).end();
+  }));
+
+  app.delete("/api/therapy/appointment", requireAuth, handle(async (_req, res, userId) => {
+    await db.delete(therapyAppointments).where(eq(therapyAppointments.userId, userId));
+    res.status(204).end();
+  }));
+
+  const ownEntry = (userId: string, rawId: string) => {
+    const id = Number(rawId);
+    return and(
+      eq(journalEntries.id, Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : 0),
+      eq(journalEntries.userId, userId),
+    );
+  };
+
+  app.get("/api/therapy/journal", requireAuth, handle(async (_req, res, userId) => {
+    const entries = await db
+      .select({ id: journalEntries.id, body: journalEntries.body, createdAt: journalEntries.createdAt })
+      .from(journalEntries).where(eq(journalEntries.userId, userId))
+      .orderBy(desc(journalEntries.createdAt), desc(journalEntries.id));
+    res.json({ entries });
+  }));
+
+  app.post("/api/therapy/journal", requireAuth, handle(async (req, res, userId) => {
+    const parsed = journalSchema.safeParse(req.body);
+    if (!parsed.success) return invalid(res);
+    await db.insert(journalEntries).values({ userId, body: parsed.data.body });
+    res.status(204).end();
+  }));
+
+  app.patch("/api/therapy/journal/:id", requireAuth, handle(async (req, res, userId) => {
+    const parsed = journalSchema.safeParse(req.body);
+    if (!parsed.success) return invalid(res);
+    const [saved] = await db.update(journalEntries).set({ body: parsed.data.body })
+      .where(ownEntry(userId, String(req.params.id))).returning({ id: journalEntries.id });
+    if (!saved) return notFound(res);
+    res.status(204).end();
+  }));
+
+  app.delete("/api/therapy/journal/:id", requireAuth, handle(async (req, res, userId) => {
+    const [gone] = await db.delete(journalEntries)
+      .where(ownEntry(userId, String(req.params.id))).returning({ id: journalEntries.id });
     if (!gone) return notFound(res);
     res.status(204).end();
   }));

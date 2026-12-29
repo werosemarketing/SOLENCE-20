@@ -20,6 +20,7 @@ import {
   actionItems,
   journalEntries,
   therapyGoals,
+  therapyAppointments,
   USER_MEMORY_TEXT_MAX_LEN,
   USER_MEMORY_MAX_PER_USER,
   USER_MEMORY_PROMPT_MAX_ITEMS,
@@ -3124,6 +3125,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           actionRows,
           journalRows,
           goalRows,
+          appointmentRows,
         ] = await Promise.all([
           db
             .select()
@@ -3173,6 +3175,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           db.select().from(actionItems).where(eq(actionItems.userId, userId)),
           db.select().from(journalEntries).where(eq(journalEntries.userId, userId)),
           db.select().from(therapyGoals).where(eq(therapyGoals.userId, userId)),
+          db.select().from(therapyAppointments).where(eq(therapyAppointments.userId, userId)),
         ]);
 
         const generatedAt = new Date().toISOString();
@@ -3266,6 +3269,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         writeJson("action_items.json", { generatedAt, items: actionRows });
         writeJson("journal_entries.json", { generatedAt, entries: journalRows });
         writeJson("goals.json", { generatedAt, goals: goalRows });
+        writeJson("appointment.json", { generatedAt, appointments: appointmentRows });
         zip.file(
           "README.txt",
           [
@@ -3278,6 +3282,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             "  • action_items.json     — homework and tasks",
             "  • journal_entries.json  — journal entries",
             "  • goals.json            — personal goals",
+            "  • appointment.json      — your next session and preparation notes",
             "  • account.json       — basic profile (id, email, sign-up date)",
             "  • preferences.json   — name, focus areas, tone, voice",
             "  • conversations.json — every session you've had with Solence",

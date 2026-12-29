@@ -49,3 +49,17 @@ mtime_ms = 1794515357308
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:3d6d112c-216b-409e-b869-bab3c9beff13/9eecad1c-ddc2-46e8-8044-e6114913008b/7a890bb4-6ae2-4ed1-b498-b73baa138fab"
 storage_version_token = "1794515671502120"
 content_type = "image/png"
+
+[[outputs]]
+id = "OvfK4Q44XBa21tTAxOVRU"
+uri = "file://attached_assets/testing_screenshot/ke3cut.jpg"
+type = "image"
+title = "New Home screen"
+description = "Browser capture with made-up data."
+logical_id = "5c6b5da8-ac3d-417f-a882-269550ffef26"
+content_hash = "sha256:c4576374980d07f192d61de4a9e72743ce8cf04907cdf5fc167d547f8c2a576a"
+size = 35814
+mtime_ms = 1798575430013
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:3d6d112c-216b-409e-b869-bab3c9beff13/5c6b5da8-ac3d-417f-a882-269550ffef26/2db87f8c-01d9-4483-b791-b848915b6ae2"
+storage_version_token = "1798575467411846"
+content_type = "image/jpeg"

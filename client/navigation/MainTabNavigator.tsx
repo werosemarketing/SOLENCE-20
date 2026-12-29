@@ -107,9 +107,9 @@ export default function MainTabNavigator({
       <Tab.Screen
         name="ProfileTab"
         options={{
-          title: AI_CHAT_ENABLED ? t("profile.header") : t("therapy.progressTab"),
+          title: t("profile.header"),
           tabBarIcon: ({ color, size }) => (
-            <Feather name={AI_CHAT_ENABLED ? "user" : "bar-chart-2"} size={size} color={color} />
+            <Feather name="user" size={size} color={color} />
           ),
         }}
       >

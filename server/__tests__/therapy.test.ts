@@ -165,3 +165,46 @@ test("playlists and unknown files are not handed to ffmpeg", () => {
   assert.equal(isSupportedMedia(Buffer.from("#EXTM3U\n#EXT-X-VERSION:3\n")), false);
   assert.equal(isSupportedMedia(Buffer.from("\0\0\0\x18ftypM4A \0\0\0\0", "latin1")), true);
 });
+
+test("home, appointment and journal are private to their owner", async (t) => {
+  const app = express();
+  app.use(express.json());
+  registerTherapyRoutes(app, {
+    requireAuth: (req, _res, next) => {
+      req.user = { userId: req.headers.authorization!, email: "t@example.invalid" };
+      next();
+    },
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  const owner = randomUUID();
+  const other = randomUUID();
+  await db.insert(users).values([owner, other].map((id) => ({ id, email: `therapy-${id}@example.invalid` })));
+  t.after(async () => {
+    server.close();
+    await db.delete(users).where(eq(users.id, owner));
+    await db.delete(users).where(eq(users.id, other));
+  });
+  const call = async (method: string, path: string, body?: unknown, user = owner) => {
+    const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/therapy${path}`, {
+      method,
+      headers: { Authorization: user, "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { status: res.status, data: res.status === 204 ? null : await res.json() };
+  };
+  const scheduledAt = new Date(Date.now() + 86_400_000).toISOString();
+  assert.equal((await call("PUT", "/appointment", { scheduledAt, notes: "ask about sleep" })).status, 204);
+  assert.equal((await call("GET", "/home")).data.appointment.notes, "ask about sleep");
+  assert.equal((await call("GET", "/home", undefined, other)).data.appointment, null);
+  await call("PUT", "/appointment", { scheduledAt: "2020-01-01T10:00:00.000Z" });
+  assert.equal((await call("GET", "/home")).data.appointment, null, "past appointments are not upcoming");
+
+  assert.equal((await call("POST", "/journal", { body: "  " })).status, 400);
+  await call("POST", "/journal", { body: "A hard day" });
+  const [entry] = (await call("GET", "/journal")).data.entries;
+  assert.equal((await call("GET", "/journal", undefined, other)).data.entries.length, 0);
+  assert.equal((await call("PATCH", `/journal/${entry.id}`, { body: "x" }, other)).status, 404);
+  assert.equal((await call("DELETE", `/journal/${entry.id}`, undefined, other)).status, 404);
+  assert.equal((await call("DELETE", `/journal/${entry.id}`)).status, 204);
+});

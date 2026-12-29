@@ -18,6 +18,7 @@ import LiveVoiceScreen from "@/screens/LiveVoiceScreen";
 import MainTabNavigator, { type MainTabParamList } from "@/navigation/MainTabNavigator";
 import TherapyNewSessionScreen from "@/screens/TherapyNewSessionScreen";
 import TherapySessionScreen from "@/screens/TherapySessionScreen";
+import TherapyPrepareScreen from "@/screens/TherapyPrepareScreen";
 import TherapyCaptureScreen from "@/screens/TherapyCaptureScreen";
 import { recordingState } from "@/lib/recording-state";
 import LockScreen from "@/components/LockScreen";
@@ -58,6 +59,7 @@ export type RootStackParamList = {
   LiveVoice: { conversationId?: number } | undefined;
   Legal: undefined;
   TherapyNew: undefined;
+  TherapyPrepare: undefined;
   TherapyCapture: { mode: "record" | "import" };
   TherapySession: { id: number };
 };
@@ -428,6 +430,11 @@ export default function RootStackNavigator() {
           name="TherapyNew"
           component={TherapyNewSessionScreen}
           options={{ title: t("therapy.addSession") }}
+        />
+        <Stack.Screen
+          name="TherapyPrepare"
+          component={TherapyPrepareScreen}
+          options={{ title: t("therapy.prepareHeader") }}
         />
         <Stack.Screen
           name="TherapyCapture"
