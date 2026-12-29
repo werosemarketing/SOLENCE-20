@@ -4,7 +4,7 @@ module.exports = {
   expo: {
     name: IS_DEV ? "Solence (Dev)" : "Solence",
     slug: "solence",
-    version: "2.1.1",
+    version: "3.0.0",
     orientation: "portrait",
     icon: "./assets/images/icon.png",
     scheme: IS_DEV ? "solence-dev" : "solence",
@@ -13,7 +13,7 @@ module.exports = {
     ios: {
       supportsTablet: true,
       bundleIdentifier: IS_DEV ? "com.solenceai.app.dev" : "com.solenceai.app",
-      buildNumber: "18",
+      buildNumber: "19",
       usesAppleSignIn: true,
       infoPlist: {
         NSMicrophoneUsageDescription:

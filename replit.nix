@@ -1,5 +1,6 @@
 {pkgs}: {
   deps = [
+    pkgs.ffmpeg
     pkgs.qrencode
     pkgs.gtk3
     pkgs.alsa-lib
